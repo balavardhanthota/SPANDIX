@@ -141,60 +141,9 @@ struct DynamicIslandHeader: View {
                     
                     if Defaults[.enableClipboardManager]
                         && showClipboardIcon
-                        // With an external provider the icon is the way into that app,
-                        // so it stays put no matter which built-in display mode is set.
-                        // (`clipboardProvider` is observed so this re-evaluates on change.)
                         && (ClipboardProviderManager.resolvedProvider.isExternal
                             || clipboardDisplayMode != .separateTab) {
-                        Button(action: {
-                            // An external clipboard app takes the tap instead of Atoll's own UI.
-                            if ClipboardProviderManager.handleClipboardTrigger() { return }
-
-                            // Switch behavior based on display mode
-                            switch clipboardDisplayMode {
-                            case .panel:
-                                ClipboardPanelManager.shared.toggleClipboardPanel()
-                            case .popover:
-                                showClipboardPopover.toggle()
-                            case .separateTab:
-                                coordinator.currentView = .notes
-                            case .notchTab:
-                                // Cancel the auto-close armed by toggleNotchOpen so it can't
-                                // close the notch shortly after we switch into the clipboard tab.
-                                AppDelegate.shared?.cancelPendingNotchAutoClose()
-                                // Toggle: a second tap on the clipboard button leaves the tab.
-                                coordinator.currentView = (coordinator.currentView == .clipboard) ? .home : .clipboard
-                            }
-                        }) {
-                            Capsule()
-                                .fill(.black)
-                                .frame(width: 30, height: 30)
-                                .overlay {
-                                    headerGlyph("list.clipboard")
-                                }
-                        }
-                        .buttonStyle(PlainButtonStyle())
-                        .help("Clipboard")
-                        .accessibilityLabel("Open Clipboard History")
-                        .popover(isPresented: $showClipboardPopover, arrowEdge: .bottom) {
-                            ClipboardPopover()
-                        }
-                        .onChange(of: showClipboardPopover) { isActive in
-                            vm.isClipboardPopoverActive = isActive
-                            
-                            // If popover was closed, trigger a hover recheck
-                            if !isActive {
-                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                                    vm.shouldRecheckHover.toggle()
-                                }
-                            }
-                        }
-                        .onAppear {
-                            // Skip polling while another app owns the clipboard history.
-                            if ClipboardProviderManager.usesBuiltInClipboard && !clipboardManager.isMonitoring {
-                                clipboardManager.startMonitoring()
-                            }
-                        }
+                        clipboardHeaderButton
                     }
                     
                     // ColorPicker button
@@ -388,6 +337,10 @@ struct DynamicIslandHeader: View {
                     }
                 }
 
+                if vm.notchState == .open && enableMinimalisticUI && Defaults[.enableClipboardManager] && showClipboardIcon {
+                    clipboardHeaderButton
+                }
+
                 if vm.notchState == .open && showBatteryIndicator {
                     if enableMinimalisticUI {
                         // In minimalistic notch mode, show the battery pill only when
@@ -484,6 +437,63 @@ struct DynamicIslandHeader: View {
             if mode == .tab {
                 showTimerPopover = false
                 vm.isTimerPopoverActive = false
+            }
+        }
+    }
+}
+
+private extension DynamicIslandHeader {
+    var clipboardHeaderButton: some View {
+        let isShowingInNotch = coordinator.currentView == .clipboard && (clipboardDisplayMode == .notchTab || enableMinimalisticUI)
+        return Button(action: {
+            if ClipboardProviderManager.handleClipboardTrigger() { return }
+
+            if enableMinimalisticUI && clipboardDisplayMode == .separateTab {
+                AppDelegate.shared?.cancelPendingNotchAutoClose()
+                coordinator.currentView = (coordinator.currentView == .clipboard) ? .home : .clipboard
+                return
+            }
+
+            switch clipboardDisplayMode {
+            case .panel:
+                ClipboardPanelManager.shared.toggleClipboardPanel()
+            case .popover:
+                showClipboardPopover.toggle()
+            case .separateTab:
+                coordinator.currentView = .notes
+            case .notchTab:
+                AppDelegate.shared?.cancelPendingNotchAutoClose()
+                coordinator.currentView = (coordinator.currentView == .clipboard) ? .home : .clipboard
+            }
+        }) {
+            Capsule()
+                .fill(.black)
+                .frame(width: 30, height: 30)
+                .overlay {
+                    headerGlyph(
+                        "list.clipboard",
+                        color: isShowingInNotch ? .accentColor : .white
+                    )
+                }
+        }
+        .buttonStyle(PlainButtonStyle())
+        .help("Clipboard")
+        .accessibilityLabel("Open Clipboard History")
+        .popover(isPresented: $showClipboardPopover, arrowEdge: .bottom) {
+            ClipboardPopover()
+        }
+        .onChange(of: showClipboardPopover) { isActive in
+            vm.isClipboardPopoverActive = isActive
+
+            if !isActive {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                    vm.shouldRecheckHover.toggle()
+                }
+            }
+        }
+        .onAppear {
+            if ClipboardProviderManager.usesBuiltInClipboard && !clipboardManager.isMonitoring {
+                clipboardManager.startMonitoring()
             }
         }
     }

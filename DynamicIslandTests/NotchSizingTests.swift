@@ -125,4 +125,25 @@ final class NotchSizingTests: XCTestCase {
         XCTAssertEqual(minimalisticOpenNotchSize(isDynamicIslandMode: false).width, min(540, maxAllowedNotchWidth()))
         XCTAssertEqual(minimalisticOpenNotchSize(isDynamicIslandMode: true).width, min(540, maxAllowedNotchWidth()))
     }
+
+    func testCustomClosedNotchHeightAndPillClipboardDefault() {
+        XCTAssertEqual(Defaults.Keys.clipboardDisplayMode.defaultValue, .notchTab)
+
+        let originalHeightMode = Defaults[.notchHeightMode]
+        let originalNonNotchHeightMode = Defaults[.nonNotchHeightMode]
+        let originalNotchHeight = Defaults[.notchHeight]
+        let originalNonNotchHeight = Defaults[.nonNotchHeight]
+        defer {
+            Defaults[.notchHeightMode] = originalHeightMode
+            Defaults[.nonNotchHeightMode] = originalNonNotchHeightMode
+            Defaults[.notchHeight] = originalNotchHeight
+            Defaults[.nonNotchHeight] = originalNonNotchHeight
+        }
+
+        Defaults[.notchHeightMode] = .custom
+        Defaults[.nonNotchHeightMode] = .custom
+        Defaults[.notchHeight] = 28
+        Defaults[.nonNotchHeight] = 28
+        XCTAssertEqual(getClosedNotchSize().height, 28)
+    }
 }

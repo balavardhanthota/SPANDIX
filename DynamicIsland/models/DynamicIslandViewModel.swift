@@ -358,9 +358,14 @@ class DynamicIslandViewModel: NSObject, ObservableObject {
         Publishers.MergeMany(
             Defaults.publisher(.closedNotchWidth, options: []).map { _ in () }.eraseToAnyPublisher(),
             Defaults.publisher(.customizePhysicalNotchWidth, options: []).map { _ in () }.eraseToAnyPublisher(),
+            Defaults.publisher(.notchHeight, options: []).map { _ in () }.eraseToAnyPublisher(),
+            Defaults.publisher(.notchHeightMode, options: []).map { _ in () }.eraseToAnyPublisher(),
+            Defaults.publisher(.nonNotchHeight, options: []).map { _ in () }.eraseToAnyPublisher(),
+            Defaults.publisher(.nonNotchHeightMode, options: []).map { _ in () }.eraseToAnyPublisher(),
             Defaults.publisher(.externalDisplayStyle, options: []).map { _ in () }.eraseToAnyPublisher(),
             Defaults.publisher(.usePillOnNotchedDisplays, options: []).map { _ in () }.eraseToAnyPublisher(),
-            Defaults.publisher(.dynamicIslandPillStyle, options: []).map { _ in () }.eraseToAnyPublisher()
+            Defaults.publisher(.dynamicIslandPillStyle, options: []).map { _ in () }.eraseToAnyPublisher(),
+            NotificationCenter.default.publisher(for: Notification.Name.notchHeightChanged).map { _ in () }.eraseToAnyPublisher()
         )
         .receive(on: RunLoop.main)
         .sink { [weak self] _ in

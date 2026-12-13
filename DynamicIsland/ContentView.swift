@@ -1567,7 +1567,7 @@ struct ContentView: View {
                                 case .notes:
                                     NotchNotesView()
                                 case .clipboard:
-                                    NotchClipboardView()
+                                    NotchClipboardView(minCardWidth: (enableMinimalisticUI || isDynamicIslandMode) ? 140 : 200)
                                 case .terminal:
                                     NotchTerminalView()
                                 case .extensionExperience:

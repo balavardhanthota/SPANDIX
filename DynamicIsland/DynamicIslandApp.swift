@@ -1555,13 +1555,14 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                     NotificationCenter.default.post(name: NSNotification.Name("ToggleClipboardPopover"), object: nil)
                 }
             case .separateTab:
+                let destination: NotchViews = Defaults[.enableMinimalisticUI] ? .clipboard : .notes
                 if vm.notchState == .closed {
-                    vm.open(target: .notes)
+                    vm.open(target: destination)
                 } else {
-                    if coordinator.currentView == .notes {
+                    if coordinator.currentView == destination {
                         vm.close()
                     } else {
-                        coordinator.currentView = .notes
+                        coordinator.currentView = destination
                     }
                 }
             case .notchTab:

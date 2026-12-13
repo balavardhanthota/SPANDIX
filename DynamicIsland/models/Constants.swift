@@ -354,7 +354,7 @@ enum ClipboardDisplayMode: String, CaseIterable, Codable, Defaults.Serializable 
         case .popover: return String(localized: "Popover")
         case .panel: return String(localized: "Panel")
         case .separateTab: return String(localized: "Separate Tab")
-        case .notchTab: return String(localized: "Notch Tab")
+        case .notchTab: return String(localized: "Inside Notch / Pill")
         }
     }
     
@@ -363,7 +363,7 @@ enum ClipboardDisplayMode: String, CaseIterable, Codable, Defaults.Serializable 
         case .popover: return "Shows clipboard as a dropdown attached to the clipboard button"
         case .panel: return "Shows clipboard in a floating panel near the notch"
         case .separateTab: return "Shows copied items in a separate tab within SPANDIX (merges with Notes if enabled)"
-        case .notchTab: return "Shows copied items in a dedicated clipboard tab inside the notch; drag items straight out to other apps"
+        case .notchTab: return "Shows copied items directly inside the notch or Dynamic Island pill; drag items straight out or tap to copy"
         }
     }
 }
@@ -1488,7 +1488,7 @@ extension Defaults.Keys {
     /// Defaults to true so existing installs keep the behaviour they have.
     static let persistClipboardHistory = Key<Bool>("persistClipboardHistory", default: true)
     static let showClipboardIcon = Key<Bool>("showClipboardIcon", default: true)
-    static let clipboardDisplayMode = Key<ClipboardDisplayMode>("clipboardDisplayMode", default: .panel)
+    static let clipboardDisplayMode = Key<ClipboardDisplayMode>("clipboardDisplayMode", default: .notchTab)
     /// Panel mode opens next to the mouse pointer and closes on a click
     /// elsewhere. Off keeps the panel where it was last placed.
     static let clipboardPanelOpensAtPointer = Key<Bool>("clipboardPanelOpensAtPointer", default: false)

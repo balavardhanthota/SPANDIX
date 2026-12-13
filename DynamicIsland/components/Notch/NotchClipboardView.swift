@@ -28,6 +28,8 @@ import Defaults
 struct NotchClipboardView: View {
     @EnvironmentObject var vm: DynamicIslandViewModel
     @ObservedObject var clipboardManager = ClipboardManager.shared
+    @ObservedObject private var coordinator = DynamicIslandViewCoordinator.shared
+    @Default(.enableMinimalisticUI) private var enableMinimalisticUI
     @State private var hoveredItemId: UUID?
     @State private var justCopiedId: UUID?
     @State private var suppressionToken = UUID()
@@ -112,7 +114,24 @@ struct NotchClipboardView: View {
     }
 
     private var header: some View {
-        HStack {
+        HStack(spacing: 8) {
+            if enableMinimalisticUI {
+                Button(action: {
+                    withAnimation(.smooth(duration: 0.2)) {
+                        coordinator.currentView = .home
+                    }
+                }) {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 24, height: 24)
+                        .background(Color.white.opacity(0.12))
+                        .clipShape(Circle())
+                }
+                .buttonStyle(PlainButtonStyle())
+                .help("Back to Player")
+                .accessibilityLabel("Back to Player")
+            }
             Text("Clipboard")
                 .font(.system(size: 16, weight: .semibold, design: .rounded))
                 .foregroundStyle(.white)

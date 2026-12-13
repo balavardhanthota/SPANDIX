@@ -414,6 +414,7 @@ private enum SettingsSearchIndex {
         SettingsSearchEntry(tab: .appearance, title: "Corner radius scaling", keywords: ["corner radius", "shape"], highlightID: SettingsTab.appearance.highlightID(for: "Corner radius scaling")),
         SettingsSearchEntry(tab: .appearance, title: "Use simpler close animation", keywords: ["close animation", "notch"], highlightID: SettingsTab.appearance.highlightID(for: "Use simpler close animation")),
         SettingsSearchEntry(tab: .appearance, title: "Notch Width", keywords: ["expanded notch", "width", "resize"], highlightID: SettingsTab.appearance.highlightID(for: "Expanded notch width")),
+        SettingsSearchEntry(tab: .appearance, title: "Closed notch / pill height", keywords: ["closed notch", "length", "height", "size", "tall", "down"], highlightID: SettingsTab.appearance.highlightID(for: "Closed notch / pill height")),
         SettingsSearchEntry(tab: .appearance, title: "Enable colored spectrograms", keywords: ["spectrogram", "audio"], highlightID: SettingsTab.appearance.highlightID(for: "Enable colored spectrograms")),
         SettingsSearchEntry(tab: .appearance, title: "Enable blur effect behind album art", keywords: ["blur", "album art"], highlightID: SettingsTab.appearance.highlightID(for: "Enable blur effect behind album art")),
         SettingsSearchEntry(tab: .appearance, title: "Slider color", keywords: ["slider", "accent"], highlightID: SettingsTab.appearance.highlightID(for: "Slider color")),
@@ -473,7 +474,7 @@ private enum SettingsSearchIndex {
         SettingsSearchEntry(tab: .shortcuts, title: "Close automatically after 3 seconds", keywords: ["toggle notch open", "auto close", "auto hide", "shortcut", "hotkey"], highlightID: SettingsTab.shortcuts.highlightID(for: "Close automatically after 3 seconds")),
 
         // Timer
-        SettingsSearchEntry(tab: .timer, title: "Enable timer feature", keywords: ["timer", "enable"], highlightID: SettingsTab.timer.highlightID(for: "Enable timer feature")),
+        SettingsSearchEntry(tab: .timer, title: "Enable timer feature", keywords: ["timer", "clock", "enable"], highlightID: SettingsTab.timer.highlightID(for: "Enable timer feature")),
         SettingsSearchEntry(tab: .timer, title: "Mirror macOS Clock timers", keywords: ["system timer", "clock app"], highlightID: SettingsTab.timer.highlightID(for: "Mirror macOS Clock timers")),
         SettingsSearchEntry(tab: .timer, title: "Show lock screen timer widget", keywords: ["lock screen", "timer widget"], highlightID: SettingsTab.timer.highlightID(for: "Show lock screen timer widget")),
         SettingsSearchEntry(tab: .timer, title: "Timer surface", keywords: ["timer glass", "classic", "blur"], highlightID: SettingsTab.timer.highlightID(for: "Timer surface")),
@@ -510,11 +511,11 @@ private enum SettingsSearchIndex {
         SettingsSearchEntry(tab: .stats, title: "Disk I/O", keywords: ["disk", "io"], highlightID: SettingsTab.stats.highlightID(for: "Disk I/O")),
 
         // Clipboard
-        SettingsSearchEntry(tab: .clipboard, title: "Enable Clipboard Manager", keywords: ["clipboard", "manager"], highlightID: SettingsTab.clipboard.highlightID(for: "Enable Clipboard Manager")),
+        SettingsSearchEntry(tab: .clipboard, title: "Enable Clipboard Manager", keywords: ["clipboard", "copy", "paste", "manager"], highlightID: SettingsTab.clipboard.highlightID(for: "Enable Clipboard Manager")),
         SettingsSearchEntry(tab: .clipboard, title: "Clipboard Source", keywords: ["maccy", "provider", "third-party", "clipboard"], highlightID: SettingsTab.clipboard.highlightID(for: "Clipboard Source")),
-        SettingsSearchEntry(tab: .clipboard, title: "Show Clipboard Icon", keywords: ["icon", "clipboard"], highlightID: SettingsTab.clipboard.highlightID(for: "Show Clipboard Icon")),
+        SettingsSearchEntry(tab: .clipboard, title: "Show Clipboard Icon", keywords: ["icon", "clipboard", "copy", "paste"], highlightID: SettingsTab.clipboard.highlightID(for: "Show Clipboard Icon")),
         SettingsSearchEntry(tab: .clipboard, title: "Save History Across Restarts", keywords: ["clipboard", "history", "save", "persist", "privacy", "disk", "disable"], highlightID: SettingsTab.clipboard.highlightID(for: "Enable Clipboard Manager")),
-        SettingsSearchEntry(tab: .clipboard, title: "Display Mode", keywords: ["list", "grid", "clipboard"], highlightID: SettingsTab.clipboard.highlightID(for: "Display Mode")),
+        SettingsSearchEntry(tab: .clipboard, title: "Display Mode", keywords: ["list", "grid", "pill", "notch", "copy", "paste", "clipboard"], highlightID: SettingsTab.clipboard.highlightID(for: "Display Mode")),
         SettingsSearchEntry(tab: .clipboard, title: "History Size", keywords: ["history", "clipboard"], highlightID: SettingsTab.clipboard.highlightID(for: "History Size")),
 
         // Screen Assistant
@@ -1016,7 +1017,7 @@ struct SettingsView: View {
 
     private func isTabVisible(_ tab: SettingsTab) -> Bool {
         switch tab {
-        case .timer, .stats, .clipboard, .screenAssistant, .colorPicker, .shelf, .notes, .terminal:
+        case .stats, .screenAssistant, .colorPicker, .shelf, .notes, .terminal:
             return !enableMinimalisticUI
         default:
             return true
@@ -5123,6 +5124,10 @@ struct Appearance: View {
     @Default(.minimalisticOpenNotchWidth) var minimalisticOpenNotchWidth
     @Default(.closedNotchWidth) var closedNotchWidth
     @Default(.customizePhysicalNotchWidth) var customizePhysicalNotchWidth
+    @Default(.notchHeight) var notchHeight
+    @Default(.notchHeightMode) var notchHeightMode
+    @Default(.nonNotchHeight) var nonNotchHeight
+    @Default(.nonNotchHeightMode) var nonNotchHeightMode
     @Default(.enableMinimalisticUI) var enableMinimalisticUI
     @Default(.lockScreenGlassCustomizationMode) private var lockScreenGlassCustomizationMode
     @Default(.lockScreenGlassStyle) private var lockScreenGlassStyle
@@ -5898,6 +5903,34 @@ struct Appearance: View {
                 }
             )
 
+            let closedHeightRange = Double(16)...54
+            let currentClosedHeight = Double(getClosedNotchSize(screen: activeScreenName).height)
+            let isCustomClosedHeight = mainScreenHasPhysicalNotch
+                ? (notchHeightMode == .custom)
+                : (nonNotchHeightMode == .custom)
+            let closedHeightBinding = Binding<Double>(
+                get: { min(max(currentClosedHeight, closedHeightRange.lowerBound), closedHeightRange.upperBound) },
+                set: { newValue in
+                    let clamped = CGFloat(min(max(newValue, closedHeightRange.lowerBound), closedHeightRange.upperBound))
+                    if mainScreenHasPhysicalNotch {
+                        if notchHeightMode != .custom {
+                            notchHeightMode = .custom
+                        }
+                        if notchHeight != clamped {
+                            notchHeight = clamped
+                        }
+                    } else {
+                        if nonNotchHeightMode != .custom {
+                            nonNotchHeightMode = .custom
+                        }
+                        if nonNotchHeight != clamped {
+                            nonNotchHeight = clamped
+                        }
+                    }
+                    NotificationCenter.default.post(name: Notification.Name.notchHeightChanged, object: nil)
+                }
+            )
+
             if mainScreenHasPhysicalNotch {
                 Defaults.Toggle(key: .customizePhysicalNotchWidth) {
                     Text("Customize physical notch width")
@@ -5929,6 +5962,35 @@ struct Appearance: View {
                     NotificationCenter.default.post(name: Notification.Name.notchHeightChanged, object: nil)
                 }
                 .disabled(!isClosedWidthEditable || abs(closedNotchWidth - 150) < 0.5)
+                .buttonStyle(.bordered)
+            }
+
+            HStack(spacing: 10) {
+                Slider(
+                    value: closedHeightBinding,
+                    in: closedHeightRange,
+                    step: 1
+                ) {
+                    HStack {
+                        Text("Closed notch / pill length")
+                        Spacer()
+                        Text("\(Int(currentClosedHeight.rounded())) px")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .settingsHighlight(id: highlightID("Closed notch / pill height"))
+
+                Button("Reset") {
+                    if mainScreenHasPhysicalNotch {
+                        notchHeightMode = .matchRealNotchSize
+                        notchHeight = 38
+                    } else {
+                        nonNotchHeightMode = .matchMenuBar
+                        nonNotchHeight = 24
+                    }
+                    NotificationCenter.default.post(name: Notification.Name.notchHeightChanged, object: nil)
+                }
+                .disabled(!isCustomClosedHeight)
                 .buttonStyle(.bordered)
             }
 
@@ -8058,6 +8120,12 @@ struct TimerSettings: View {
                 Text("Enable timer feature")
             }
             .settingsHighlight(id: highlightID("Enable timer feature"))
+
+            if Defaults[.enableMinimalisticUI] {
+                Text("Minimalistic UI is active: active Clock timers and reminders appear inside the compact player and live activity pill. Disable Minimalistic UI in General to show the dedicated Timer tab bar.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
 
             if enableTimerFeature {
                 Toggle("Enable timer live activity", isOn: $coordinator.timerLiveActivityEnabled)
