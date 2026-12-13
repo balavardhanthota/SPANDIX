@@ -32,9 +32,7 @@
 
 ## Overview
 
-**SPANDIX** transforms the MacBook notch—and external or non-notched displays—into an intelligent, responsive workspace for incoming calls, media playback, edge lighting, timers, system HUDs, and quick utilities.
-
-SPANDIX is an independent derivative project built on [Atoll](https://github.com/Ebullioscopic/Atoll) and [boring.notch](https://github.com/TheBoredTeam/boring.notch), licensed under **GPL-3.0**. SPANDIX is not affiliated with or endorsed by Apple.
+**SPANDIX** transforms the MacBook notch—and external or non-notched displays—into an intelligent, responsive workspace for incoming calls, media playback, edge lighting, timers, system HUDs, and quick utilities. SPANDIX is licensed under **GPL-3.0** and is not affiliated with or endorsed by Apple.
 
 ---
 
