@@ -230,12 +230,23 @@ let calendarFullMonthNotchHeight: CGFloat = 340
 let notchShadowPaddingStandard: CGFloat = 18
 let notchShadowPaddingMinimalistic: CGFloat = 12
 
+let minimalisticMinimumOpenNotchWidth: CGFloat = 300
+
+func minimalisticDefaultOpenNotchWidth(isDynamicIslandMode: Bool) -> CGFloat {
+    isDynamicIslandMode ? 340 : minimalisticBaseOpenNotchSize.width
+}
+
 @MainActor
 func minimalisticOpenNotchSize(isDynamicIslandMode: Bool) -> CGSize {
     var size = minimalisticBaseOpenNotchSize
+    let defaultWidth = minimalisticDefaultOpenNotchWidth(isDynamicIslandMode: isDynamicIslandMode)
+    let storedWidth = Defaults[.minimalisticOpenNotchWidth]
+    let maxWidth = maxAllowedNotchWidth()
+    size.width = storedWidth > 0
+        ? min(max(storedWidth, minimalisticMinimumOpenNotchWidth), maxWidth)
+        : min(defaultWidth, maxWidth)
 
     if isDynamicIslandMode {
-        size.width = 340 // Reduced from 420 for a narrower pill
         size.height = 144 // Exact height of the minimalistic music player view
     }
 
@@ -255,8 +266,8 @@ func minimalisticOpenNotchSize(isDynamicIslandMode: Bool) -> CGSize {
 
     return size
 }
-let cornerRadiusInsets: (opened: (top: CGFloat, bottom: CGFloat), closed: (top: CGFloat, bottom: CGFloat)) = (opened: (top: 19, bottom: 24), closed: (top: 6, bottom: 14))
-let minimalisticCornerRadiusInsets: (opened: (top: CGFloat, bottom: CGFloat), closed: (top: CGFloat, bottom: CGFloat)) = (opened: (top: 35, bottom: 35), closed: cornerRadiusInsets.closed)
+let cornerRadiusInsets: (opened: (top: CGFloat, bottom: CGFloat), closed: (top: CGFloat, bottom: CGFloat)) = (opened: (top: 24, bottom: 32), closed: (top: 8, bottom: 18))
+let minimalisticCornerRadiusInsets: (opened: (top: CGFloat, bottom: CGFloat), closed: (top: CGFloat, bottom: CGFloat)) = (opened: (top: 38, bottom: 38), closed: cornerRadiusInsets.closed)
 
 // MARK: - Terminal tab clip (notch surface)
 
@@ -281,9 +292,9 @@ func notchTerminalBottomCornerRadii(
         if notchState == .open {
             outer = enableMinimalisticUI
                 ? minimalisticCornerRadiusInsets.opened.top
-                : dynamicIslandPillCornerRadiusInsets.opened
+                : resolvedDynamicIslandPillCornerRadius(isOpen: true, closedHeight: closedNotchHeight)
         } else {
-            outer = max(closedNotchHeight / 2, dynamicIslandPillCornerRadiusInsets.closed.standard)
+            outer = resolvedDynamicIslandPillCornerRadius(isOpen: false, closedHeight: closedNotchHeight)
         }
         return (outer, max(0, outer - p))
     }
@@ -432,11 +443,9 @@ func addShadowPadding(to size: CGSize, isMinimalistic: Bool) -> CGSize {
 /// Determines whether a specific screen should render the Dynamic Island pill
 /// shape instead of the standard notch shape.
 ///
-/// Returns `true` only when ALL of these conditions are met:
-/// 1. The user has selected `.dynamicIsland` in `externalDisplayStyle`
-/// 2. The screen does NOT have a physical notch (safeAreaInsets.top == 0)
-///
-/// Screens with a physical notch always use the standard notch shape.
+/// Returns `true` when `.dynamicIsland` is selected AND either:
+/// - The screen does not have a physical notch (`safeAreaInsets.top <= 0`), or
+/// - `usePillOnNotchedDisplays` is enabled.
 func shouldUseDynamicIslandMode(for screenName: String?) -> Bool {
     guard Defaults[.externalDisplayStyle] == .dynamicIsland else {
         return false
@@ -452,17 +461,38 @@ func shouldUseDynamicIslandMode(for screenName: String?) -> Bool {
         return false
     }
 
-    // Physical notch screens always use standard notch shape
-    return screen.safeAreaInsets.top <= 0
+    return screen.safeAreaInsets.top <= 0 || Defaults[.usePillOnNotchedDisplays]
 }
 
 /// Corner radius insets for the Dynamic Island pill shape.
 /// - closed: half the closed notch height for a true capsule look
 /// - opened: generous radius for smooth expanded pill
 let dynamicIslandPillCornerRadiusInsets: (opened: CGFloat, closed: (standard: CGFloat, minimalistic: CGFloat)) = (
-    opened: 24,
-    closed: (standard: 16, minimalistic: 16)
+    opened: 34,
+    closed: (standard: 18, minimalistic: 18)
 )
+
+/// Resolves corner radius for the active Dynamic Island pill variant (`iphone` vs `classic`).
+func resolvedDynamicIslandPillCornerRadius(
+    isOpen: Bool,
+    closedHeight: CGFloat,
+    pillStyle: DynamicIslandPillStyle = Defaults[.dynamicIslandPillStyle]
+) -> CGFloat {
+    if isOpen {
+        switch pillStyle {
+        case .iphone:
+            return dynamicIslandPillCornerRadiusInsets.opened
+        case .classic:
+            return 24
+        }
+    }
+    switch pillStyle {
+    case .iphone:
+        return max(closedHeight / 2, dynamicIslandPillCornerRadiusInsets.closed.standard)
+    case .classic:
+        return max(closedHeight / 2, 16)
+    }
+}
 
 /// Extra window height past `screen.maxY` on physical-notch displays.
 let notchTopScreenBleedAmount: CGFloat = 4
@@ -474,9 +504,13 @@ func notchTopScreenBleed(for screenName: String?) -> CGFloat {
 /// Vertical offset from the top screen edge for the Dynamic Island pill.
 /// Creates a visual gap so the pill floats below the menu bar, mimicking
 /// the iPhone's Dynamic Island detachment from the physical screen edge.
-/// Adjustable in General settings ("Island top margin"); 6 pt by default.
+/// Adjustable in settings ("Island top margin"); iPhone Pill defaults to at least 6 pt.
 var dynamicIslandTopOffset: CGFloat {
-    max(0, Defaults[.dynamicIslandTopMargin])
+    let base = max(0, Defaults[.dynamicIslandTopMargin])
+    if Defaults[.dynamicIslandPillStyle] == .iphone {
+        return max(base, 6)
+    }
+    return base
 }
 
 /// Extra horizontal padding applied OUTSIDE the pill clip shape in Dynamic
@@ -522,7 +556,7 @@ func getClosedNotchSize(screen: String? = nil) -> CGSize {
         {
             notchWidth = screen.frame.width - topLeftNotchpadding - topRightNotchpadding + 4
             
-            if Defaults[.customizePhysicalNotchWidth] {
+            if Defaults[.customizePhysicalNotchWidth] || shouldUseDynamicIslandMode(for: screen.localizedName) {
                 notchWidth = Defaults[.closedNotchWidth]
             }
         }

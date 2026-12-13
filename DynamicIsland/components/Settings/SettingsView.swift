@@ -322,6 +322,10 @@ private enum SettingsSearchIndex {
         SettingsSearchEntry(tab: .devices, title: "Scroll device name in HUD", keywords: ["marquee", "device name"], highlightID: SettingsTab.devices.highlightID(for: "Scroll device name in HUD")),
         SettingsSearchEntry(tab: .devices, title: "Use 3D Bluetooth HUD icon", keywords: ["bluetooth", "3d", "animation", "mov"], highlightID: SettingsTab.devices.highlightID(for: "Use 3D Bluetooth HUD icon")),
         SettingsSearchEntry(tab: .devices, title: "Color-coded battery display", keywords: ["color", "battery"], highlightID: SettingsTab.devices.highlightID(for: "Color-coded battery display")),
+        SettingsSearchEntry(tab: .hudAndOSD, title: "Show volume & system HUDs on notch / pill", keywords: ["volume", "brightness", "hud", "notch", "island", "on", "off"], highlightID: SettingsTab.hudAndOSD.highlightID(for: "Show HUDs on notch / pill")),
+        SettingsSearchEntry(tab: .hudAndOSD, title: "Volume HUD", keywords: ["volume", "mute", "hud", "island", "notch"], highlightID: SettingsTab.hudAndOSD.highlightID(for: "Volume HUD")),
+        SettingsSearchEntry(tab: .hudAndOSD, title: "Brightness HUD", keywords: ["brightness", "hud", "island", "notch"], highlightID: SettingsTab.hudAndOSD.highlightID(for: "Brightness HUD")),
+        SettingsSearchEntry(tab: .hudAndOSD, title: "Keyboard Backlight HUD", keywords: ["keyboard", "backlight", "hud"], highlightID: SettingsTab.hudAndOSD.highlightID(for: "Keyboard Backlight HUD")),
         SettingsSearchEntry(tab: .hudAndOSD, title: "Color-coded volume display", keywords: ["volume", "color"], highlightID: SettingsTab.hudAndOSD.highlightID(for: "Color-coded volume display")),
         SettingsSearchEntry(tab: .hudAndOSD, title: "Smooth color transitions", keywords: ["gradient", "smooth"], highlightID: SettingsTab.hudAndOSD.highlightID(for: "Smooth color transitions")),
         SettingsSearchEntry(tab: .hudAndOSD, title: "Show percentages beside progress bars", keywords: ["percentages", "progress"], highlightID: SettingsTab.hudAndOSD.highlightID(for: "Show percentages beside progress bars")),
@@ -401,7 +405,8 @@ private enum SettingsSearchIndex {
         SettingsSearchEntry(tab: .shelf, title: "LocalSend Device Picker Style", keywords: ["localsend", "glass", "picker", "material"], highlightID: SettingsTab.shelf.highlightID(for: "Device Picker Style")),
 
         // Appearance
-        SettingsSearchEntry(tab: .appearance, title: "Main screen style", keywords: ["dynamic island", "pill", "non-notch", "display style", "notch style"], highlightID: SettingsTab.appearance.highlightID(for: "Main screen style")),
+        SettingsSearchEntry(tab: .appearance, title: "Display & Pill style", keywords: ["dynamic island", "pill", "iphone", "non-notch", "display style", "notch style"], highlightID: SettingsTab.appearance.highlightID(for: "Display & Pill style")),
+        SettingsSearchEntry(tab: .appearance, title: "Edge lights", keywords: ["edge lights", "glow", "border", "rim", "light", "appearance"], highlightID: SettingsTab.appearance.highlightID(for: "Edge lights")),
         SettingsSearchEntry(tab: .appearance, title: "Settings icon in notch", keywords: ["settings button", "toolbar"], highlightID: SettingsTab.appearance.highlightID(for: "Settings icon in notch")),
         SettingsSearchEntry(tab: .appearance, title: "Tab bar position", keywords: ["tabs", "tab bar", "rail", "left", "leading", "sidebar"], highlightID: SettingsTab.appearance.highlightID(for: "Tab bar position")),
         SettingsSearchEntry(tab: .appearance, title: "Switch tabs on hover", keywords: ["tabs", "hover", "switch"], highlightID: SettingsTab.appearance.highlightID(for: "Switch tabs on hover")),
@@ -1144,6 +1149,7 @@ struct GeneralSettings: View {
     @Default(.reverseSwipeGestures) var reverseSwipeGestures
     @Default(.reverseScrollGestures) var reverseScrollGestures
     @Default(.externalDisplayStyle) var externalDisplayStyle
+    @Default(.dynamicIslandPillStyle) var dynamicIslandPillStyle
     @Default(.dynamicIslandTopMargin) var dynamicIslandTopMargin
     @Default(.hideNonNotchUntilHover) var hideNonNotchUntilHover
     @Default(.enableCaffeinate) var enableCaffeinate
@@ -1554,6 +1560,18 @@ struct GeneralSettings: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
             if externalDisplayStyle == .dynamicIsland {
+                Picker("Pill style", selection: $dynamicIslandPillStyle) {
+                    ForEach(DynamicIslandPillStyle.allCases) { pillStyle in
+                        Text(pillStyle.localizedName).tag(pillStyle)
+                    }
+                }
+                .onChange(of: dynamicIslandPillStyle) {
+                    NotificationCenter.default.post(name: Notification.Name.notchHeightChanged, object: nil)
+                }
+                Text(dynamicIslandPillStyle.description)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
                 Slider(value: $dynamicIslandTopMargin, in: 0...12, step: 1) {
                     HStack {
                         Text("Island top margin")
@@ -3014,7 +3032,18 @@ struct HUD: View {
 
     var body: some View {
         Group {
-            if !hasAccessibilityPermission && !enableThirdPartyDDCIntegration {
+            Section {
+                Toggle("Show volume & system HUDs on notch / pill", isOn: $enableSystemHUD)
+                    .settingsHighlight(id: highlightID("Show HUDs on notch / pill"))
+            } header: {
+                Text("Notch & Island HUD")
+            } footer: {
+                Text("Turn off to disable SPANDIX's volume, brightness, and backlight HUD on the notch or pill and use macOS's native HUD instead.")
+                    .foregroundStyle(.secondary)
+                    .font(.caption)
+            }
+
+            if !hasAccessibilityPermission && !enableThirdPartyDDCIntegration && enableSystemHUD {
                 Section {
                     SettingsPermissionCallout(
                         message: "Accessibility permission lets SPANDIX replace the native volume, brightness, and keyboard HUDs.",
@@ -3027,18 +3056,22 @@ struct HUD: View {
                 }
             }
 
-
-
-            if enableSystemHUD && !Defaults[.enableCustomOSD] && (hasAccessibilityPermission || enableThirdPartyDDCIntegration) {
+            if !Defaults[.enableCustomOSD] {
                 Section {
                     Toggle("Volume HUD", isOn: $enableVolumeHUD)
+                        .disabled(!enableSystemHUD)
+                        .settingsHighlight(id: highlightID("Volume HUD"))
                     Toggle("Brightness HUD", isOn: $enableBrightnessHUD)
+                        .disabled(!enableSystemHUD)
+                        .settingsHighlight(id: highlightID("Brightness HUD"))
                     Toggle("Keyboard Backlight HUD", isOn: $enableKeyboardBacklightHUD)
+                        .disabled(!enableSystemHUD)
                         .disabledWhileExternalAppOwnsKeys("Disabled while the external display app is running \u{2014} that app owns the keyboard backlight keys.")
+                        .settingsHighlight(id: highlightID("Keyboard Backlight HUD"))
                 } header: {
                     Text("Controls")
                 } footer: {
-                    Text("Choose which system controls should display HUD notifications.")
+                    Text("Choose which system controls display on the notch or Dynamic Island pill.")
                         .foregroundStyle(.secondary)
                         .font(.caption)
                 }
@@ -5087,6 +5120,7 @@ struct Appearance: View {
     @Default(.customAppIcons) private var customAppIcons
     @Default(.selectedAppIconID) private var selectedAppIconID
     @Default(.openNotchWidth) var openNotchWidth
+    @Default(.minimalisticOpenNotchWidth) var minimalisticOpenNotchWidth
     @Default(.closedNotchWidth) var closedNotchWidth
     @Default(.customizePhysicalNotchWidth) var customizePhysicalNotchWidth
     @Default(.enableMinimalisticUI) var enableMinimalisticUI
@@ -5096,6 +5130,13 @@ struct Appearance: View {
     @Default(.lockScreenTimerGlassCustomizationMode) private var lockScreenTimerGlassCustomizationMode
     @Default(.lockScreenTimerWidgetUsesBlur) private var timerGlassModeIsGlass
     @Default(.externalDisplayStyle) private var externalDisplayStyle
+    @Default(.usePillOnNotchedDisplays) private var usePillOnNotchedDisplays
+    @Default(.dynamicIslandPillStyle) private var dynamicIslandPillStyle
+    @Default(.dynamicIslandTopMargin) private var dynamicIslandTopMargin
+    @Default(.enableEdgeLights) private var enableEdgeLights
+    @Default(.edgeLightStyle) private var edgeLightStyle
+    @Default(.edgeLightIntensity) private var edgeLightIntensity
+    @Default(.edgeLightsOnlyWhenActive) private var edgeLightsOnlyWhenActive
     @Default(.tabBarPosition) private var tabBarPosition
     @State private var selectedListVisualizer: CustomVisualizer? = nil
 
@@ -5160,25 +5201,90 @@ struct Appearance: View {
                 Text("General")
             }
 
-            // Show display style picker only on non-notch Macs (main screen has no physical notch)
-            if !mainScreenHasPhysicalNotch {
-                Section {
-                    Picker("Main screen style", selection: $externalDisplayStyle) {
-                        ForEach(ExternalDisplayStyle.allCases) { style in
-                            Text(style.localizedName)
-                                .tag(style)
-                        }
+            Section {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(spacing: 12) {
+                        displayStyleCard(
+                            style: .notch,
+                            title: String(localized: "Standard Notch"),
+                            subtitle: String(localized: "Attached top cutout")
+                        )
+                        displayStyleCard(
+                            style: .dynamicIsland,
+                            title: String(localized: "Dynamic Island Pill"),
+                            subtitle: String(localized: "iPhone-style floating pill")
+                        )
                     }
-                    .onChange(of: externalDisplayStyle) {
-                        NotificationCenter.default.post(name: Notification.Name.notchHeightChanged, object: nil)
-                    }
-                    .settingsHighlight(id: highlightID("Main screen style"))
+                    .settingsHighlight(id: highlightID("Display & Pill style"))
+
                     Text(externalDisplayStyle.description)
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                } header: {
-                    Text("Display style")
                 }
+
+                if externalDisplayStyle == .dynamicIsland {
+                    Picker("Pill shape", selection: $dynamicIslandPillStyle) {
+                        ForEach(DynamicIslandPillStyle.allCases) { style in
+                            Text(style.localizedName).tag(style)
+                        }
+                    }
+                    .onChange(of: dynamicIslandPillStyle) {
+                        NotificationCenter.default.post(name: Notification.Name.notchHeightChanged, object: nil)
+                    }
+
+                    Text(dynamicIslandPillStyle.description)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+
+                    if mainScreenHasPhysicalNotch {
+                        Toggle("Use pill style on built-in notch display", isOn: $usePillOnNotchedDisplays)
+                            .onChange(of: usePillOnNotchedDisplays) {
+                                NotificationCenter.default.post(name: Notification.Name.notchHeightChanged, object: nil)
+                            }
+                        Text("Applies the floating Dynamic Island pill on notched MacBooks too (note: the physical camera housing sits at the very top edge).")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+
+                    Slider(value: $dynamicIslandTopMargin, in: 0...12, step: 1) {
+                        HStack {
+                            Text("Island top margin")
+                            Spacer()
+                            Text("\(Int(dynamicIslandTopMargin)) pt")
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .onChange(of: dynamicIslandTopMargin) {
+                        NotificationCenter.default.post(name: Notification.Name.notchHeightChanged, object: nil)
+                    }
+                }
+            } header: {
+                Text("Display & Pill style")
+            }
+
+            Section {
+                Toggle("Enable edge lights", isOn: $enableEdgeLights)
+                    .settingsHighlight(id: highlightID("Edge lights"))
+                if enableEdgeLights {
+                    Picker("Edge light style", selection: $edgeLightStyle) {
+                        ForEach(EdgeLightStyle.allCases) { style in
+                            Text(style.localizedName).tag(style)
+                        }
+                    }
+                    Slider(value: $edgeLightIntensity, in: 0.2...1.0, step: 0.05) {
+                        HStack {
+                            Text("Intensity")
+                            Spacer()
+                            Text("\(Int((edgeLightIntensity * 100).rounded()))%")
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    Toggle("Only glow when open, hovered, or playing", isOn: $edgeLightsOnlyWhenActive)
+                }
+            } header: {
+                Text("Edge lights")
+            } footer: {
+                Text("Adds a subtle luminous border glow around the curved notch and Dynamic Island pill edges.")
             }
 
             tabBarControls()
@@ -5664,28 +5770,124 @@ struct Appearance: View {
     }
 
     @ViewBuilder
-    private func notchWidthControls() -> some View {
-        Section {
-            let recommendedMin = currentRecommendedMinimumNotchWidth()
-            let tabCount = enabledStandardTabCount()
-            let dynamicRange = Double(recommendedMin)...900
-            
-            let closedRange = Double(80)...400
-            let minimalisticRange = Double(250)...600
+    private func displayStyleCard(
+        style: ExternalDisplayStyle,
+        title: String,
+        subtitle: String
+    ) -> some View {
+        let isSelected = externalDisplayStyle == style
+        Button {
+            externalDisplayStyle = style
+            if style == .dynamicIsland && mainScreenHasPhysicalNotch {
+                usePillOnNotchedDisplays = true
+            }
+            NotificationCenter.default.post(name: Notification.Name.notchHeightChanged, object: nil)
+        } label: {
+            VStack(spacing: 8) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(Color.secondary.opacity(0.12))
+                        .frame(height: 54)
 
-            let widthBinding = Binding<Double>(
-                get: { Double(openNotchWidth) },
-                set: { newValue in
-                    let clamped = min(max(newValue, dynamicRange.lowerBound), dynamicRange.upperBound)
-                    let value = CGFloat(clamped)
-                    if openNotchWidth != value {
-                        openNotchWidth = value
+                    if style == .notch {
+                        VStack {
+                            NotchShape(topCornerRadius: 6, bottomCornerRadius: 12)
+                                .fill(Color.black)
+                                .overlay {
+                                    NotchShape(topCornerRadius: 6, bottomCornerRadius: 12)
+                                        .stroke(SpandixBrand.Colors.electricBlue.opacity(0.65), lineWidth: 1)
+                                }
+                                .frame(width: 84, height: 22)
+                            Spacer(minLength: 0)
+                        }
+                    } else {
+                        VStack {
+                            Capsule(style: .continuous)
+                                .fill(Color.black)
+                                .overlay {
+                                    Capsule(style: .continuous)
+                                        .stroke(SpandixBrand.Colors.electricBlue.opacity(0.75), lineWidth: 1.2)
+                                }
+                                .frame(width: 82, height: 22)
+                                .padding(.top, 8)
+                            Spacer(minLength: 0)
+                        }
                     }
                 }
+                .overlay {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(
+                            isSelected ? Color.accentColor : Color.secondary.opacity(0.25),
+                            lineWidth: isSelected ? 2 : 1
+                        )
+                }
+
+                VStack(spacing: 2) {
+                    Text(title)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.primary)
+                    Text(subtitle)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder
+    private func notchWidthControls() -> some View {
+        Section {
+            let activeScreenName = AppDelegate.shared?.primaryActiveViewModel.screen ?? NSScreen.main?.localizedName
+            let usesPillOnCurrentDisplay = shouldUseDynamicIslandMode(for: activeScreenName)
+            let recommendedMin = currentRecommendedMinimumNotchWidth()
+            let tabCount = enabledStandardTabCount()
+            let maxWidth = max(
+                Double(enableMinimalisticUI ? minimalisticMinimumOpenNotchWidth : recommendedMin),
+                min(900, Double(maxAllowedNotchWidth(for: activeScreenName)))
             )
-            
+            let minBound = enableMinimalisticUI
+                ? Double(minimalisticMinimumOpenNotchWidth)
+                : Double(recommendedMin)
+            let dynamicRange = minBound...max(minBound, maxWidth)
+            let minimalisticDefaultWidth = Double(minimalisticDefaultOpenNotchWidth(isDynamicIslandMode: usesPillOnCurrentDisplay))
+            let effectiveOpenWidth = enableMinimalisticUI
+                ? (minimalisticOpenNotchWidth > 0 ? Double(minimalisticOpenNotchWidth) : minimalisticDefaultWidth)
+                : Double(openNotchWidth)
+            let resetTargetWidth = enableMinimalisticUI ? minimalisticDefaultWidth : Double(recommendedMin)
+
+            let closedRange = Double(80)...400
+            let isClosedWidthEditable = !mainScreenHasPhysicalNotch
+                || customizePhysicalNotchWidth
+                || (externalDisplayStyle == .dynamicIsland && usePillOnNotchedDisplays)
+
+            let setExpandedWidth: (Double) -> Void = { newValue in
+                let clamped = min(max(newValue, dynamicRange.lowerBound), dynamicRange.upperBound)
+                let value = CGFloat(clamped)
+                if enableMinimalisticUI {
+                    if minimalisticOpenNotchWidth != value {
+                        minimalisticOpenNotchWidth = value
+                    }
+                } else if openNotchWidth != value {
+                    openNotchWidth = value
+                }
+            }
+
+            let openClosedNotchesForPreview: () -> Void = {
+                for activeVM in AppDelegate.shared?.activeViewModels ?? [] where activeVM.notchState == .closed {
+                    activeVM.open()
+                }
+            }
+
+            let widthBinding = Binding<Double>(
+                get: { min(max(effectiveOpenWidth, dynamicRange.lowerBound), dynamicRange.upperBound) },
+                set: { setExpandedWidth($0) }
+            )
+
             let closedWidthBinding = Binding<Double>(
-                get: { Double(closedNotchWidth) },
+                get: { min(max(Double(closedNotchWidth), closedRange.lowerBound), closedRange.upperBound) },
                 set: { newValue in
                     let clamped = min(max(newValue, closedRange.lowerBound), closedRange.upperBound)
                     let value = CGFloat(clamped)
@@ -5696,27 +5898,45 @@ struct Appearance: View {
                 }
             )
 
-            Defaults.Toggle(key: .customizePhysicalNotchWidth) {
-                Text("Customize physical notch width")
-            }
-            .onChange(of: customizePhysicalNotchWidth) {
-                NotificationCenter.default.post(name: Notification.Name.notchHeightChanged, object: nil)
-            }
-            .settingsHighlight(id: highlightID("Customize physical notch width"))
-            
-            Slider(
-                value: closedWidthBinding,
-                in: closedRange,
-                step: 5
-            ) {
-                HStack {
-                    Text("Closed notch / pill width")
-                    Spacer()
-                    Text("\(Int(closedNotchWidth)) px")
-                        .foregroundStyle(.secondary)
+            if mainScreenHasPhysicalNotch {
+                Defaults.Toggle(key: .customizePhysicalNotchWidth) {
+                    Text("Customize physical notch width")
                 }
+                .onChange(of: customizePhysicalNotchWidth) {
+                    NotificationCenter.default.post(name: Notification.Name.notchHeightChanged, object: nil)
+                }
+                .settingsHighlight(id: highlightID("Customize physical notch width"))
             }
-            .settingsHighlight(id: highlightID("Closed notch / pill width"))
+
+            HStack(spacing: 10) {
+                Slider(
+                    value: closedWidthBinding,
+                    in: closedRange,
+                    step: 5
+                ) {
+                    HStack {
+                        Text("Closed notch / pill width")
+                        Spacer()
+                        Text("\(Int(closedNotchWidth)) px")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .disabled(!isClosedWidthEditable)
+                .settingsHighlight(id: highlightID("Closed notch / pill width"))
+
+                Button("Reset") {
+                    closedNotchWidth = 150
+                    NotificationCenter.default.post(name: Notification.Name.notchHeightChanged, object: nil)
+                }
+                .disabled(!isClosedWidthEditable || abs(closedNotchWidth - 150) < 0.5)
+                .buttonStyle(.bordered)
+            }
+
+            if !isClosedWidthEditable {
+                Text("Turn on “Customize physical notch width” above to adjust closed notch width on a notched display.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
 
             Slider(
                 value: widthBinding,
@@ -5726,22 +5946,53 @@ struct Appearance: View {
                 HStack {
                     Text("Expanded notch width")
                     Spacer()
-                    Text("\(Int(openNotchWidth)) px")
+                    Text("\(Int(effectiveOpenWidth.rounded())) px")
                         .foregroundStyle(.secondary)
                 }
             }
-            .disabled(enableMinimalisticUI)
             .settingsHighlight(id: highlightID("Expanded notch width"))
 
-            HStack {
-                Text("\(tabCount) tab\(tabCount == 1 ? "" : "s") enabled · min \(Int(recommendedMin)) px")
+            HStack(spacing: 8) {
+                Text(enableMinimalisticUI
+                    ? "Minimalistic layout · default \(Int(minimalisticDefaultWidth)) px"
+                    : "\(tabCount) tab\(tabCount == 1 ? "" : "s") enabled · min \(Int(recommendedMin)) px")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Spacer()
-                Button("Reset Width") {
-                    openNotchWidth = recommendedMin
+                Button {
+                    let current = widthBinding.wrappedValue
+                    setExpandedWidth(max(dynamicRange.lowerBound, current - 20))
+                    openClosedNotchesForPreview()
+                } label: {
+                    Image(systemName: "minus")
                 }
-                .disabled(abs(openNotchWidth - recommendedMin) < 0.5)
+                .help("Narrow expanded notch width by 20 px")
+                .disabled(widthBinding.wrappedValue <= dynamicRange.lowerBound + 0.5)
+                .buttonStyle(.bordered)
+
+                Button {
+                    let current = widthBinding.wrappedValue
+                    setExpandedWidth(min(dynamicRange.upperBound, current + 20))
+                    openClosedNotchesForPreview()
+                } label: {
+                    Image(systemName: "plus")
+                }
+                .help("Expand notch width by 20 px")
+                .disabled(widthBinding.wrappedValue >= dynamicRange.upperBound - 0.5)
+                .buttonStyle(.bordered)
+
+                if let activeVM = AppDelegate.shared?.primaryActiveViewModel {
+                    NotchPreviewToggleButton(vm: activeVM)
+                }
+
+                Button("Reset Width") {
+                    if enableMinimalisticUI {
+                        minimalisticOpenNotchWidth = 0
+                    } else {
+                        openNotchWidth = recommendedMin
+                    }
+                }
+                .disabled(enableMinimalisticUI ? (minimalisticOpenNotchWidth <= 0) : (abs(openNotchWidth - resetTargetWidth) < 0.5))
                 .buttonStyle(.bordered)
             }
         } header: {
@@ -5751,7 +6002,7 @@ struct Appearance: View {
             }
         } footer: {
             Text(enableMinimalisticUI
-                ? String(localized: "Expanded width adjustments apply only to the standard notch layout. Disable Minimalistic UI to edit this value.")
+                ? String(localized: "Adjusts the expanded width for Minimalistic mode as well as Dynamic Island pill layouts.")
                 : String(localized: "Recommended minimum width adjusts automatically based on the number of enabled tabs."))
         }
         .onAppear {
@@ -5766,6 +6017,25 @@ struct Appearance: View {
         if lockScreenGlassCustomizationMode == .customLiquid && lockScreenGlassStyle != .liquid {
             lockScreenGlassStyle = .liquid
         }
+    }
+}
+
+private struct NotchPreviewToggleButton: View {
+    @ObservedObject var vm: DynamicIslandViewModel
+
+    var body: some View {
+        Button(vm.notchState == .open ? "Close Notch" : "Preview Open") {
+            let targets = AppDelegate.shared?.activeViewModels ?? [vm]
+            let shouldClose = vm.notchState == .open
+            for target in targets {
+                if shouldClose {
+                    target.close()
+                } else {
+                    target.open()
+                }
+            }
+        }
+        .buttonStyle(.bordered)
     }
 }
 

@@ -332,14 +332,14 @@ class DynamicIslandViewModel: NSObject, ObservableObject {
             }
             .store(in: &cancellables)
 
-        Defaults.publisher(.openNotchWidth, options: [])
-            .map { $0.newValue }
-            .removeDuplicates()
+        Publishers.MergeMany(
+            Defaults.publisher(.openNotchWidth, options: []).map { _ in () }.eraseToAnyPublisher(),
+            Defaults.publisher(.minimalisticOpenNotchWidth, options: []).map { _ in () }.eraseToAnyPublisher()
+        )
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in
                 guard let self else { return }
                 guard self.notchState == .open else { return }
-                guard !Defaults[.enableMinimalisticUI] else { return }
                 let updatedTarget = self.calculateDynamicNotchSize()
                 guard self.notchSize != updatedTarget else { return }
                 withAnimation(.smooth) {
@@ -347,13 +347,36 @@ class DynamicIslandViewModel: NSObject, ObservableObject {
                 }
                 if let delegate = AppDelegate.shared {
                     delegate.ensureWindowSize(
-                        addShadowPadding(to: updatedTarget, isMinimalistic: false),
+                        addShadowPadding(to: updatedTarget, isMinimalistic: Defaults[.enableMinimalisticUI]),
                         animated: true,
-                        force: false
+                        force: true
                     )
                 }
             }
             .store(in: &cancellables)
+
+        Publishers.MergeMany(
+            Defaults.publisher(.closedNotchWidth, options: []).map { _ in () }.eraseToAnyPublisher(),
+            Defaults.publisher(.customizePhysicalNotchWidth, options: []).map { _ in () }.eraseToAnyPublisher(),
+            Defaults.publisher(.externalDisplayStyle, options: []).map { _ in () }.eraseToAnyPublisher(),
+            Defaults.publisher(.usePillOnNotchedDisplays, options: []).map { _ in () }.eraseToAnyPublisher(),
+            Defaults.publisher(.dynamicIslandPillStyle, options: []).map { _ in () }.eraseToAnyPublisher()
+        )
+        .receive(on: RunLoop.main)
+        .sink { [weak self] _ in
+            guard let self else { return }
+            let refreshedClosed = getClosedNotchSize(screen: self.screen)
+            if self.closedNotchSize != refreshedClosed {
+                self.closedNotchSize = refreshedClosed
+            }
+            let target = self.notchState == .open ? self.calculateDynamicNotchSize() : refreshedClosed
+            if self.notchSize != target {
+                withAnimation(.smooth) {
+                    self.notchSize = target
+                }
+            }
+        }
+        .store(in: &cancellables)
 
         Publishers.MergeMany(
             Defaults.publisher(.enableLyrics, options: []).map { _ in () }.eraseToAnyPublisher(),

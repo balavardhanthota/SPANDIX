@@ -374,15 +374,16 @@ final class BetterDisplayManager: ObservableObject {
 
     private func dispatchVolumeHUD(value: CGFloat, isMuted: Bool, displayID: Int?, onScreen targetScreen: NSScreen? = nil) {
         if HUDSuppressionCoordinator.shared.shouldSuppressVolumeHUD { return }
+        guard Defaults[.enableVolumeHUD] || Defaults[.enableCustomOSD] else { return }
 
         // Each branch that shows a volume HUD makes a combined-brightness reply still in flight
         // the older update. A volume event that shows nothing leaves that reply alone.
-        if Defaults[.enableCircularHUD] {
+        if Defaults[.enableCircularHUD] && Defaults[.enableVolumeHUD] {
             supersedeBrightnessQuery(displayID: displayID)
             CircularHUDWindowManager.shared.show(type: .volume, value: value, onScreen: targetScreen)
             return
         }
-        if Defaults[.enableVerticalHUD] {
+        if Defaults[.enableVerticalHUD] && Defaults[.enableVolumeHUD] {
             supersedeBrightnessQuery(displayID: displayID)
             VerticalHUDWindowManager.shared.show(type: .volume, value: value, icon: "", onScreen: targetScreen)
             return
@@ -391,7 +392,7 @@ final class BetterDisplayManager: ObservableObject {
             supersedeBrightnessQuery(displayID: displayID)
             CustomOSDWindowManager.shared.showVolume(value: value, onScreen: targetScreen)
         }
-        if Defaults[.enableSystemHUD] && !Defaults[.enableCustomOSD] && !Defaults[.enableVerticalHUD] && !Defaults[.enableCircularHUD] {
+        if Defaults[.enableSystemHUD] && Defaults[.enableVolumeHUD] && !Defaults[.enableCustomOSD] && !Defaults[.enableVerticalHUD] && !Defaults[.enableCircularHUD] {
             supersedeBrightnessQuery(displayID: displayID)
             coordinator?.toggleSneakPeek(
                 status: true,
@@ -405,18 +406,18 @@ final class BetterDisplayManager: ObservableObject {
 
     private func dispatchBrightnessHUD(value: CGFloat, customSymbol: String? = nil, onScreen targetScreen: NSScreen? = nil) {
         let icon = customSymbol ?? ""
-        if Defaults[.enableCircularHUD] {
+        if Defaults[.enableCircularHUD] && Defaults[.enableBrightnessHUD] {
             CircularHUDWindowManager.shared.show(type: .brightness, value: value, icon: icon, onScreen: targetScreen)
             return
         }
-        if Defaults[.enableVerticalHUD] {
+        if Defaults[.enableVerticalHUD] && Defaults[.enableBrightnessHUD] {
             VerticalHUDWindowManager.shared.show(type: .brightness, value: value, icon: icon, onScreen: targetScreen)
             return
         }
         if Defaults[.enableCustomOSD] && Defaults[.enableOSDBrightness] {
             CustomOSDWindowManager.shared.showBrightness(value: value, icon: icon, onScreen: targetScreen)
         }
-        if Defaults[.enableSystemHUD] && !Defaults[.enableCustomOSD] && !Defaults[.enableVerticalHUD] && !Defaults[.enableCircularHUD] {
+        if Defaults[.enableSystemHUD] && Defaults[.enableBrightnessHUD] && !Defaults[.enableCustomOSD] && !Defaults[.enableVerticalHUD] && !Defaults[.enableCircularHUD] {
             coordinator?.toggleSneakPeek(
                 status: true,
                 type: .brightness,

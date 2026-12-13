@@ -8,6 +8,7 @@
  * (at your option) any later version.
  */
 
+import Defaults
 import XCTest
 @testable import SPANDIX
 
@@ -81,5 +82,47 @@ final class NotchSizingTests: XCTestCase {
     func testTimerTabCapsThePresetListAndDropsItWhileATimerRuns() {
         XCTAssertEqual(timerTabHeight(presets: true, count: 12), 32 + 36 + 3.5 * 48)
         XCTAssertEqual(timerTabHeight(active: true, presets: true, count: 12), base.height)
+    }
+
+    func testCurvedCornerRadiiAndPillStyleVariants() {
+        XCTAssertGreaterThanOrEqual(cornerRadiusInsets.opened.bottom, 30)
+        XCTAssertGreaterThanOrEqual(cornerRadiusInsets.opened.top, 24)
+
+        let iphoneOpen = resolvedDynamicIslandPillCornerRadius(isOpen: true, closedHeight: 32, pillStyle: .iphone)
+        let classicOpen = resolvedDynamicIslandPillCornerRadius(isOpen: true, closedHeight: 32, pillStyle: .classic)
+        XCTAssertGreaterThan(iphoneOpen, classicOpen)
+
+        let iphoneClosed = resolvedDynamicIslandPillCornerRadius(isOpen: false, closedHeight: 40, pillStyle: .iphone)
+        XCTAssertEqual(iphoneClosed, 20)
+    }
+
+    func testPillAndEdgeLightOptionsExist() {
+        XCTAssertEqual(DynamicIslandPillStyle.allCases, [.iphone, .classic])
+        XCTAssertEqual(EdgeLightStyle.allCases, [.spandix, .accent, .music, .spectrum])
+        XCTAssertEqual(Defaults.Keys.enableEdgeLights.name, "enableEdgeLights")
+        XCTAssertEqual(Defaults.Keys.usePillOnNotchedDisplays.name, "usePillOnNotchedDisplays")
+        XCTAssertEqual(Defaults.Keys.minimalisticOpenNotchWidth.name, "minimalisticOpenNotchWidth")
+    }
+
+    @MainActor
+    func testMinimalisticAndStandardExpandedWidthOverrides() {
+        let originalStandardWidth = Defaults[.openNotchWidth]
+        let originalMinimalisticWidth = Defaults[.minimalisticOpenNotchWidth]
+        defer {
+            Defaults[.openNotchWidth] = originalStandardWidth
+            Defaults[.minimalisticOpenNotchWidth] = originalMinimalisticWidth
+        }
+
+        let targetStandard = max(openNotchSize.width, 720)
+        Defaults[.openNotchWidth] = targetStandard
+        XCTAssertGreaterThanOrEqual(openNotchSize.width, 720)
+
+        Defaults[.minimalisticOpenNotchWidth] = 0
+        XCTAssertEqual(minimalisticOpenNotchSize(isDynamicIslandMode: false).width, min(420, maxAllowedNotchWidth()))
+        XCTAssertEqual(minimalisticOpenNotchSize(isDynamicIslandMode: true).width, min(340, maxAllowedNotchWidth()))
+
+        Defaults[.minimalisticOpenNotchWidth] = 540
+        XCTAssertEqual(minimalisticOpenNotchSize(isDynamicIslandMode: false).width, min(540, maxAllowedNotchWidth()))
+        XCTAssertEqual(minimalisticOpenNotchSize(isDynamicIslandMode: true).width, min(540, maxAllowedNotchWidth()))
     }
 }

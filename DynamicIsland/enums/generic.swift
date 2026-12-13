@@ -29,11 +29,9 @@ public enum Style {
     case floating
 }
 
-/// Controls how Atoll renders on external and non-notched displays.
+/// Controls how SPANDIX renders on external / non-notched displays (and notched displays when pill override is enabled).
 /// - `notch`: Standard notch shape (concave top corners blending into the screen edge).
-/// - `dynamicIsland`: Pill-shaped island with continuously rounded corners,
-///   inspired by DynamicNotchKit's floating style. Only applies to screens
-///   that do NOT have a physical notch.
+/// - `dynamicIsland`: Floating pill with continuously rounded corners, inspired by iPhone's Dynamic Island.
 enum ExternalDisplayStyle: String, CaseIterable, Defaults.Serializable, Identifiable {
     case notch = "Standard Notch"
     case dynamicIsland = "Dynamic Island"
@@ -45,16 +43,65 @@ enum ExternalDisplayStyle: String, CaseIterable, Defaults.Serializable, Identifi
         case .notch:
             return String(localized: "Standard Notch")
         case .dynamicIsland:
-            return String(localized: "Dynamic Island")
+            return String(localized: "Dynamic Island Pill")
         }
     }
 
     var description: String {
         switch self {
         case .notch:
-            return String(localized: "Classic notch shape that blends into the top screen edge")
+            return String(localized: "Classic notch cutout attached to the top screen edge with curved corners")
         case .dynamicIsland:
-            return String(localized: "Pill-shaped island with rounded corners, similar to iPhone's Dynamic Island")
+            return String(localized: "Floating pill with continuous rounded corners, like iPhone's Dynamic Island")
+        }
+    }
+}
+
+/// Two pill style options when using Dynamic Island mode.
+enum DynamicIslandPillStyle: String, CaseIterable, Defaults.Serializable, Identifiable {
+    case iphone = "iphone"
+    case classic = "classic"
+
+    var id: String { rawValue }
+
+    var localizedName: String {
+        switch self {
+        case .iphone:
+            return String(localized: "iPhone Pill")
+        case .classic:
+            return String(localized: "Classic Dynamic Island")
+        }
+    }
+
+    var description: String {
+        switch self {
+        case .iphone:
+            return String(localized: "True floating iPhone-style capsule with deeper curved corners and subtle top detachment.")
+        case .classic:
+            return String(localized: "Balanced pill with moderate corner curvature and tighter top margin.")
+        }
+    }
+}
+
+/// Visual styles for notch and pill edge lighting.
+enum EdgeLightStyle: String, CaseIterable, Defaults.Serializable, Identifiable {
+    case spandix = "spandix"
+    case accent = "accent"
+    case music = "music"
+    case spectrum = "spectrum"
+
+    var id: String { rawValue }
+
+    var localizedName: String {
+        switch self {
+        case .spandix:
+            return String(localized: "SPANDIX Glow")
+        case .accent:
+            return String(localized: "System Accent")
+        case .music:
+            return String(localized: "Dynamic Media")
+        case .spectrum:
+            return String(localized: "Spectrum")
         }
     }
 }

@@ -97,6 +97,28 @@ extension AppDelegate {
     static var shared: AppDelegate? {
         NSApplication.shared.delegate as? AppDelegate
     }
+
+    @MainActor
+    var activeViewModels: [DynamicIslandViewModel] {
+        if Defaults[.showOnAllDisplays], !viewModels.isEmpty {
+            return Array(viewModels.values)
+        }
+        return [vm]
+    }
+
+    @MainActor
+    var primaryActiveViewModel: DynamicIslandViewModel {
+        if Defaults[.showOnAllDisplays], !viewModels.isEmpty {
+            if let mainScreen = NSScreen.main, let mainVM = viewModels[mainScreen] {
+                return mainVM
+            }
+            if let selected = coordinator.preferredNSScreen(), let selectedVM = viewModels[selected] {
+                return selectedVM
+            }
+            return viewModels.values.first ?? vm
+        }
+        return vm
+    }
 }
 
 class AppDelegate: NSObject, NSApplicationDelegate {
@@ -941,6 +963,32 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             self?.debouncedUpdateWindowSize()
         }.store(in: &cancellables)
 
+        Defaults.publisher(.minimalisticOpenNotchWidth, options: []).sink { [weak self] _ in
+            self?.debouncedUpdateWindowSize()
+        }.store(in: &cancellables)
+
+        Defaults.publisher(.closedNotchWidth, options: []).sink { [weak self] _ in
+            self?.adjustWindowPosition()
+        }.store(in: &cancellables)
+
+        Defaults.publisher(.customizePhysicalNotchWidth, options: []).sink { [weak self] _ in
+            self?.adjustWindowPosition()
+        }.store(in: &cancellables)
+
+        Defaults.publisher(.usePillOnNotchedDisplays, options: []).sink { [weak self] _ in
+            DispatchQueue.main.async {
+                self?.adjustWindowPosition()
+                self?.updateWindowSizeIfNeeded()
+            }
+        }.store(in: &cancellables)
+
+        Defaults.publisher(.dynamicIslandPillStyle, options: []).sink { [weak self] _ in
+            DispatchQueue.main.async {
+                self?.adjustWindowPosition()
+                self?.updateWindowSizeIfNeeded()
+            }
+        }.store(in: &cancellables)
+
         // The island's top margin is part of the window height on non-notch displays.
         Defaults.publisher(.dynamicIslandTopMargin, options: []).sink { [weak self] _ in
             self?.debouncedUpdateWindowSize()
@@ -1686,13 +1734,18 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 }
                 
                 if let window = windows[screen], let viewModel = viewModels[screen] {
+                    let updatedClosedSize = getClosedNotchSize(screen: screen.localizedName)
+                    if viewModel.closedNotchSize != updatedClosedSize {
+                        viewModel.closedNotchSize = updatedClosedSize
+                    }
                     positionWindow(window, on: screen, changeAlpha: changeAlpha)
-                    
+
                     if viewModel.notchState == .closed {
                         viewModel.close()
                     }
                 }
             }
+            updateWindowSizeIfNeeded()
         } else {
             guard let selectedScreen = NSScreen.notchHostScreen(
                 preferred: coordinator.preferredNSScreen(),
@@ -1701,10 +1754,16 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 return
             }
             coordinator.selectedScreen = selectedScreen.localizedName
-            
+
             vm.screen = selectedScreen.localizedName
-            vm.notchSize = getClosedNotchSize(screen: selectedScreen.localizedName)
-            
+            let updatedClosedSize = getClosedNotchSize(screen: selectedScreen.localizedName)
+            if vm.closedNotchSize != updatedClosedSize {
+                vm.closedNotchSize = updatedClosedSize
+            }
+            if vm.notchState == .closed {
+                vm.notchSize = updatedClosedSize
+            }
+
             if window == nil {
                 window = createDynamicIslandWindow(for: selectedScreen, with: vm)
             }
@@ -1715,6 +1774,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                     vm.close()
                 }
             }
+            updateWindowSizeIfNeeded()
         }
 
         syncNotchSpaceMembership()

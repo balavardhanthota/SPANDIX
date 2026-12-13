@@ -345,18 +345,18 @@ final class LunarManager: ObservableObject {
     private func dispatchVolumeHUD(value: CGFloat, isMuted: Bool, onScreen targetScreen: NSScreen? = nil) {
         if HUDSuppressionCoordinator.shared.shouldSuppressVolumeHUD { return }
 
-        if Defaults[.enableCircularHUD] {
+        if Defaults[.enableCircularHUD] && Defaults[.enableVolumeHUD] {
             CircularHUDWindowManager.shared.show(type: .volume, value: value, onScreen: targetScreen)
             return
         }
-        if Defaults[.enableVerticalHUD] {
+        if Defaults[.enableVerticalHUD] && Defaults[.enableVolumeHUD] {
             VerticalHUDWindowManager.shared.show(type: .volume, value: value, icon: "", onScreen: targetScreen)
             return
         }
         if Defaults[.enableCustomOSD] && Defaults[.enableOSDVolume] {
             CustomOSDWindowManager.shared.showVolume(value: value, onScreen: targetScreen)
         }
-        if Defaults[.enableSystemHUD] && !Defaults[.enableCustomOSD] && !Defaults[.enableVerticalHUD] && !Defaults[.enableCircularHUD] {
+        if Defaults[.enableSystemHUD] && Defaults[.enableVolumeHUD] && !Defaults[.enableCustomOSD] && !Defaults[.enableVerticalHUD] && !Defaults[.enableCircularHUD] {
             coordinator?.toggleSneakPeek(
                 status: true,
                 type: .volume,
@@ -368,18 +368,18 @@ final class LunarManager: ObservableObject {
     }
 
     private func dispatchBrightnessHUD(value: CGFloat, icon: String = "", onScreen targetScreen: NSScreen? = nil) {
-        if Defaults[.enableCircularHUD] {
+        if Defaults[.enableCircularHUD] && Defaults[.enableBrightnessHUD] {
             CircularHUDWindowManager.shared.show(type: .brightness, value: value, icon: icon, onScreen: targetScreen)
             return
         }
-        if Defaults[.enableVerticalHUD] {
+        if Defaults[.enableVerticalHUD] && Defaults[.enableBrightnessHUD] {
             VerticalHUDWindowManager.shared.show(type: .brightness, value: value, icon: icon, onScreen: targetScreen)
             return
         }
         if Defaults[.enableCustomOSD] && Defaults[.enableOSDBrightness] {
             CustomOSDWindowManager.shared.showBrightness(value: value, icon: icon, onScreen: targetScreen)
         }
-        if Defaults[.enableSystemHUD] && !Defaults[.enableCustomOSD] && !Defaults[.enableVerticalHUD] && !Defaults[.enableCircularHUD] {
+        if Defaults[.enableSystemHUD] && Defaults[.enableBrightnessHUD] && !Defaults[.enableCustomOSD] && !Defaults[.enableVerticalHUD] && !Defaults[.enableCircularHUD] {
             coordinator?.toggleSneakPeek(
                 status: true,
                 type: .brightness,

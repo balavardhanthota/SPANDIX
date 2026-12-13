@@ -105,6 +105,22 @@ struct ContentView: View {
     @Default(.enableExtensionLiveActivities) var enableExtensionLiveActivities
     @Default(.showStandardMediaControls) var showStandardMediaControls
     @Default(.externalDisplayStyle) var externalDisplayStyle
+    @Default(.usePillOnNotchedDisplays) var usePillOnNotchedDisplays
+    @Default(.dynamicIslandPillStyle) var dynamicIslandPillStyle
+    @Default(.dynamicIslandTopMargin) var dynamicIslandTopMargin
+    @Default(.openNotchWidth) var openNotchWidth
+    @Default(.minimalisticOpenNotchWidth) var minimalisticOpenNotchWidth
+    @Default(.closedNotchWidth) var closedNotchWidth
+    @Default(.customizePhysicalNotchWidth) var customizePhysicalNotchWidth
+    @Default(.cornerRadiusScaling) var cornerRadiusScaling
+    @Default(.enableEdgeLights) var enableEdgeLights
+    @Default(.edgeLightStyle) var edgeLightStyle
+    @Default(.edgeLightIntensity) var edgeLightIntensity
+    @Default(.edgeLightsOnlyWhenActive) var edgeLightsOnlyWhenActive
+    @Default(.enableSystemHUD) var enableSystemHUD
+    @Default(.enableVolumeHUD) var enableVolumeHUD
+    @Default(.enableBrightnessHUD) var enableBrightnessHUD
+    @Default(.enableKeyboardBacklightHUD) var enableKeyboardBacklightHUD
     @Default(.hideNonNotchUntilHover) var hideNonNotchUntilHover
     @Default(.openFullNotchFromHidden) var openFullNotchFromHidden
     @Default(.terminalStickyMode) var terminalStickyMode
@@ -407,9 +423,23 @@ struct ContentView: View {
     /// Whether the global sneak peek is visible on this specific screen.
     private var isSneakPeekVisibleOnCurrentScreen: Bool {
         guard coordinator.sneakPeek.show else { return false }
+        guard isControlHUDEnabled(for: coordinator.sneakPeek.type) else { return false }
         guard Defaults[.showOnAllDisplays] else { return true }
         guard let targetScreenName = coordinator.sneakPeek.targetScreenName else { return true }
         return currentScreenName == targetScreenName
+    }
+
+    private func isControlHUDEnabled(for type: SneakContentType) -> Bool {
+        switch type {
+        case .volume:
+            return enableSystemHUD && enableVolumeHUD
+        case .brightness:
+            return enableSystemHUD && enableBrightnessHUD
+        case .backlight:
+            return enableSystemHUD && enableKeyboardBacklightHUD
+        default:
+            return true
+        }
     }
 
     /// Whether the notch/island should hide off-screen when closed on a non-notch display.
@@ -464,10 +494,17 @@ struct ContentView: View {
         if vm.notchState == .open {
             radius = enableMinimalisticUI
                 ? minimalisticCornerRadiusInsets.opened.top
-                : dynamicIslandPillCornerRadiusInsets.opened
+                : resolvedDynamicIslandPillCornerRadius(
+                    isOpen: true,
+                    closedHeight: vm.closedNotchSize.height,
+                    pillStyle: dynamicIslandPillStyle
+                )
         } else {
-            // Use half the closed height for a true capsule shape
-            radius = max(vm.closedNotchSize.height / 2, dynamicIslandPillCornerRadiusInsets.closed.standard)
+            radius = resolvedDynamicIslandPillCornerRadius(
+                isOpen: false,
+                closedHeight: vm.closedNotchSize.height,
+                pillStyle: dynamicIslandPillStyle
+            )
         }
         return DynamicIslandPillShape(cornerRadius: radius)
     }
@@ -557,7 +594,11 @@ struct ContentView: View {
         guard let kind = batteryModel.activeTemporaryHUDKind else { return nil }
 
         if isDynamicIslandMode {
-            let radius = dynamicIslandPillCornerRadiusInsets.opened
+            let radius = resolvedDynamicIslandPillCornerRadius(
+                isOpen: true,
+                closedHeight: vm.closedNotchSize.height,
+                pillStyle: dynamicIslandPillStyle
+            )
             return AnyShape(DynamicIslandPillShape(cornerRadius: radius))
         } else {
             let topRadius = activeCornerRadiusInsets.closed.top
@@ -577,7 +618,12 @@ struct ContentView: View {
         guard recordingHUDDefaultExpandedOnHover else { return nil }
 
         if isDynamicIslandMode {
-            return AnyShape(DynamicIslandPillShape(cornerRadius: dynamicIslandPillCornerRadiusInsets.opened))
+            let radius = resolvedDynamicIslandPillCornerRadius(
+                isOpen: true,
+                closedHeight: vm.closedNotchSize.height,
+                pillStyle: dynamicIslandPillStyle
+            )
+            return AnyShape(DynamicIslandPillShape(cornerRadius: radius))
         }
 
         return AnyShape(
@@ -636,11 +682,82 @@ struct ContentView: View {
         (vm.notchState == .open || isHovering) && Defaults[.enableShadow]
     }
 
+    private var isEdgeLightsVisible: Bool {
+        guard enableEdgeLights, !vm.hideOnClosed, !lockScreenManager.isLocked else { return false }
+        if !edgeLightsOnlyWhenActive { return true }
+        return vm.notchState == .open
+            || isHovering
+            || isSneakPeekVisibleOnCurrentScreen
+            || isCurrentScreenExpansionVisible
+            || musicManager.isPlaying
+    }
+
+    private var edgeLightColors: [Color] {
+        switch edgeLightStyle {
+        case .spandix:
+            return [
+                SpandixBrand.Colors.electricBlue,
+                SpandixBrand.Colors.indigoPulse,
+                Color.cyan.opacity(0.85),
+                SpandixBrand.Colors.electricBlue
+            ]
+        case .accent:
+            return [
+                Color.accentColor,
+                Color.white.opacity(0.65),
+                Color.accentColor
+            ]
+        case .music:
+            let base = musicManager.hasActiveSession
+                ? Color(nsColor: musicManager.avgColor).ensureMinimumBrightness(factor: 0.65)
+                : SpandixBrand.Colors.electricBlue
+            return [base, base.opacity(0.6), Color.white.opacity(0.55), base]
+        case .spectrum:
+            return [.cyan, .blue, .indigo, .purple, .pink, .cyan]
+        }
+    }
+
+    @ViewBuilder
+    private var edgeLightsOverlay: some View {
+        if isEdgeLightsVisible {
+            let clampedIntensity = min(max(edgeLightIntensity, 0.15), 1.0)
+            let activeMultiplier: Double = (vm.notchState == .open || isHovering || isSneakPeekVisibleOnCurrentScreen) ? 1.0 : 0.72
+            let opacity = clampedIntensity * activeMultiplier
+            let gradient = LinearGradient(
+                colors: edgeLightColors,
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+            ZStack {
+                resolvedClipShape
+                    .stroke(gradient.opacity(0.45 * opacity), lineWidth: 3.5)
+                    .blur(radius: 3.5)
+                resolvedClipShape
+                    .stroke(gradient.opacity(0.92 * opacity), lineWidth: 1.35)
+            }
+            // Keep the top screen edge clean on attached notch displays.
+            .mask {
+                if isIslandMode {
+                    Rectangle()
+                } else {
+                    VStack(spacing: 0) {
+                        Color.clear.frame(height: 1.5)
+                        Color.white
+                    }
+                }
+            }
+            .allowsHitTesting(false)
+        }
+    }
+
     /// The notch's opaque black surface (plus the anti-gap fill above it) with
     /// the notch shadow. Laid out in the same frame as the clipped content.
     private var notchSilhouette: some View {
         resolvedClipShape
             .fill(.black)
+            .overlay {
+                edgeLightsOverlay
+            }
             .padding(.top, isIslandMode ? 0 : notchTopScreenBleedAmount)
             .overlay(alignment: .top) {
                 if !isIslandMode {
@@ -660,7 +777,15 @@ struct ContentView: View {
 
     private var mainLayoutBase: some View {
         NotchLayout()
-            .frame(alignment: .top)
+            .frame(
+                minWidth: (vm.notchState == .open && !isConnectivityHUDVisible)
+                    ? max(0, dynamicNotchSize.width - notchHorizontalPadding * 2)
+                    : nil,
+                maxWidth: (vm.notchState == .open && !isConnectivityHUDVisible)
+                    ? max(0, dynamicNotchSize.width - notchHorizontalPadding * 2)
+                    : nil,
+                alignment: .top
+            )
             // Connectivity HUD metrics already describe the complete surface.
             // Applying the regular closed-notch inset here makes that surface
             // wider than both the root view and its NSWindow, clipping both sides.
@@ -700,6 +825,7 @@ struct ContentView: View {
                 return view
                     .animation(hoverAnimation, value: isHovering)
                     .animation(notchStateAnimation, value: vm.notchState)
+                    .animation(.smooth(duration: 0.22), value: dynamicNotchSize.width)
                     .animation(.smooth, value: gestureProgress)
                     .transition(.blurReplace.animation(reduceMotion ? .easeOut(duration: 0.15) : .interactiveSpring(dampingFraction: 1.2).speed(speed)))
             }
@@ -711,6 +837,7 @@ struct ContentView: View {
                 return view
                     .animation(hoverAnimation, value: isHovering)
                     .animation(notchAnimation, value: vm.notchState)
+                    .animation(.smooth(duration: 0.22), value: dynamicNotchSize.width)
                     .animation(.smooth, value: gestureProgress)
             }
             .conditionalModifier(interactionsEnabled) { view in
@@ -1454,6 +1581,7 @@ struct ContentView: View {
                           .id(coordinator.currentView)
                           .transition(tabSwitchTransition)
                       }
+                      .frame(maxWidth: .infinity, alignment: .top)
                   }
               }
               .zIndex(1)

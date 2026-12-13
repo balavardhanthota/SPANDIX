@@ -1074,6 +1074,13 @@ extension Defaults.Keys {
         "externalDisplayStyle",
         default: .notch
     )
+    /// Allows Dynamic Island pill mode on Macs with a physical notch too.
+    static let usePillOnNotchedDisplays = Key<Bool>("usePillOnNotchedDisplays", default: false)
+    /// Chooses between iPhone-style deeply curved capsule pill and Classic pill.
+    static let dynamicIslandPillStyle = Key<DynamicIslandPillStyle>(
+        "dynamicIslandPillStyle",
+        default: .iphone
+    )
     static let hideNonNotchUntilHover = Key<Bool>("hideNonNotchUntilHover", default: false)
     /// Whether a notch opened with the "Toggle Notch Open" shortcut closes by itself after a few seconds.
     static let autoCloseNotchOpenedByShortcut = Key<Bool>("autoCloseNotchOpenedByShortcut", default: true)
@@ -1081,6 +1088,11 @@ extension Defaults.Keys {
     static let openFullNotchFromHidden = Key<Bool>("openFullNotchFromHidden", default: false)
     /// Gap between the top of a non-notch display and the Dynamic Island pill.
     static let dynamicIslandTopMargin = Key<CGFloat>("dynamicIslandTopMargin", default: 6)
+    /// Edge lighting around the notch and Dynamic Island pill perimeter.
+    static let enableEdgeLights = Key<Bool>("enableEdgeLights", default: true)
+    static let edgeLightStyle = Key<EdgeLightStyle>("edgeLightStyle", default: .spandix)
+    static let edgeLightIntensity = Key<Double>("edgeLightIntensity", default: 0.75)
+    static let edgeLightsOnlyWhenActive = Key<Bool>("edgeLightsOnlyWhenActive", default: false)
     static let notchHeightMode = Key<WindowHeightMode>(
         "notchHeightMode",
         default: WindowHeightMode.matchRealNotchSize
@@ -1092,6 +1104,7 @@ extension Defaults.Keys {
     static let nonNotchHeight = Key<CGFloat>("nonNotchHeight", default: 32)
     static let notchHeight = Key<CGFloat>("notchHeight", default: 32)
     static let openNotchWidth = Key<CGFloat>("openNotchWidth", default: 640)
+    static let minimalisticOpenNotchWidth = Key<CGFloat>("minimalisticOpenNotchWidth", default: 0)
     static let closedNotchWidth = Key<CGFloat>("closedNotchWidth", default: 150)
     static let customizePhysicalNotchWidth = Key<Bool>("customizePhysicalNotchWidth", default: false)
         //static let openLastTabByDefault = Key<Bool>("openLastTabByDefault", default: false)
