@@ -65,4 +65,22 @@ final class CallMonitorParserTests: XCTestCase {
         XCTAssertEqual(CallMonitorParser.classifyButtonAction(title: "End Call", description: nil), .hangUp)
         XCTAssertNil(CallMonitorParser.classifyButtonAction(title: "Mute", description: nil))
     }
+
+    func testActiveConnectedCallParsesTalkDuration() {
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        let info = CallMonitorParser.parseCallerDetails(
+            from: ["FaceTime", "Bala Thota", "01:24"],
+            hasAnswerAction: false,
+            hasHangUpAction: true,
+            sourceAppName: "FaceTime",
+            now: now
+        )
+
+        XCTAssertNotNil(info)
+        XCTAssertEqual(info?.isIncoming, false)
+        XCTAssertEqual(info?.callerName, "Bala Thota")
+        XCTAssertEqual(info?.connectedAt, now.addingTimeInterval(-84))
+        XCTAssertEqual(CallMonitorParser.formatTalkDuration(84), "01:24")
+        XCTAssertEqual(CallMonitorParser.formatTalkDuration(3665), "1:01:05")
+    }
 }

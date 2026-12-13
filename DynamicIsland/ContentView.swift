@@ -177,6 +177,13 @@ struct ContentView: View {
             return CGSize(width: max(baseSize.width, inlineWidth), height: baseSize.height)
         }
 
+        if isCallLiveActivityVisibleOnClosedNotch {
+            return CGSize(
+                width: max(baseSize.width, vm.closedNotchSize.width + 290),
+                height: max(baseSize.height, vm.effectiveClosedNotchHeight + 12)
+            )
+        }
+
         if let size = recordingHUDLayout.size(
             closedNotchSize: vm.closedNotchSize,
             effectiveClosedNotchHeight: vm.effectiveClosedNotchHeight
@@ -546,6 +553,18 @@ struct ContentView: View {
         recordingHUDLayout.isVisible
     }
 
+    private var isCallLiveActivityVisibleOnClosedNotch: Bool {
+        vm.notchState == .closed
+            && enableCallLiveActivity
+            && callManager.activeCall != nil
+            && !vm.hideOnClosed
+            && !lockScreenManager.isLocked
+    }
+
+    private var closedNotchInteractionLocked: Bool {
+        recordingOpenGestureLocked || isCallLiveActivityVisibleOnClosedNotch
+    }
+
     private var recordingHUDLayout: RecordingHUDLayout {
         makeRecordingHUDLayout(
             notchState: vm.notchState,
@@ -855,10 +874,10 @@ struct ContentView: View {
                     .onHover { hovering in
                         handleHover(hovering)
                     }
-                    .conditionalModifier(vm.notchState == .closed) { closedView in
+                    .conditionalModifier(vm.notchState == .closed && !closedNotchInteractionLocked) { closedView in
                         closedView.onTapGesture {
                             guard !isConnectivityHUDVisible else { return }
-                            guard !recordingOpenGestureLocked else { return }
+                            guard !closedNotchInteractionLocked else { return }
                             if handleClosedMusicWaveformTapIfNeeded() {
                                 return
                             }
@@ -2587,6 +2606,7 @@ struct ContentView: View {
         guard Defaults[.openNotchOnHover] else { return }
         guard !isConnectivityHUDVisible else { return }
         guard !recordingLiveActivityVisibleOnClosedNotch else { return }
+        guard !isCallLiveActivityVisibleOnClosedNotch else { return }
         guard hoverClickMonitor == nil else { return }
 
         let handleClick: @Sendable () -> Void = { [weak vm, weak lockScreenManager] in
@@ -2595,7 +2615,7 @@ struct ContentView: View {
                 guard !lockScreenManager.isLocked else { return }
                 guard vm.notchState == .closed else { return }
                 guard !self.isConnectivityHUDVisible else { return }
-                guard !self.recordingOpenGestureLocked else { return }
+                guard !self.closedNotchInteractionLocked else { return }
                 guard !self.coordinator.isHoverOpenSuppressed else { return }
                 guard self.isHovering else { return }
                 guard !self.handleClosedMusicWaveformTapIfNeeded() else { return }
@@ -2688,7 +2708,7 @@ struct ContentView: View {
         hoverTask?.cancel()
 
         if hovering {
-            if !recordingLiveActivityVisibleOnClosedNotch {
+            if !closedNotchInteractionLocked {
                 startHoverClickMonitor()
             }
             removeStickyTerminalClickMonitor()
@@ -2717,6 +2737,7 @@ struct ContentView: View {
                 !isSneakPeekVisibleOnCurrentScreen,
                 !isConnectivityHUDVisible,
                 !recordingLiveActivityVisibleOnClosedNotch,
+                !isCallLiveActivityVisibleOnClosedNotch,
                 (Defaults[.openNotchOnHover] || shouldFocusTimerTab) else { return }
 
             hoverTask = Task {
@@ -2728,6 +2749,7 @@ struct ContentView: View {
                           self.isHovering,
                           !self.recordingManager.isRecording,
                           !self.recordingLiveActivityVisibleOnClosedNotch,
+                          !self.isCallLiveActivityVisibleOnClosedNotch,
                           !self.isSneakPeekVisibleOnCurrentScreen,
                           !self.isConnectivityHUDVisible,
                           !self.coordinator.isHoverOpenSuppressed else { return }
@@ -2993,7 +3015,7 @@ struct ContentView: View {
 
     private func handleOpenScrollGesture(translation: CGFloat, phase: NSEvent.Phase) {
         guard vm.notchState == .closed else { return }
-        guard !recordingOpenGestureLocked else { return }
+        guard !closedNotchInteractionLocked else { return }
 
         withAnimation(.smooth) {
             gestureProgress = (translation / Defaults[.gestureSensitivity]) * 20

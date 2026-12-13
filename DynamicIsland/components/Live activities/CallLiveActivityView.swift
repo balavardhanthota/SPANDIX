@@ -25,8 +25,9 @@ struct CallClosedLiveActivityView: View {
 
     var body: some View {
         let horizontalHeight = max(28, closedHeight + (isHovering ? 6 : 0))
-        let leadingWidth = max(125, closedNotchWidth * 0.85)
-        let trailingWidth = call.canAnswer && call.canHangUp ? (pillControlSize * 2 + 12) : (pillControlSize + 8)
+        let leadingWidth = max(135, closedNotchWidth * 0.9)
+        let trailingTimerAllowance: CGFloat = call.connectedAt != nil ? 52 : 0
+        let trailingWidth = (call.canAnswer && call.canHangUp ? (pillControlSize * 2 + 12) : (pillControlSize + 8)) + trailingTimerAllowance
 
         HStack(spacing: 8) {
             HStack(spacing: 6) {
@@ -59,6 +60,10 @@ struct CallClosedLiveActivityView: View {
                 .frame(width: max(40, closedNotchWidth - 16), height: horizontalHeight)
 
             HStack(spacing: 6) {
+                if let connectedAt = call.connectedAt {
+                    CallTalkTimerText(connectedAt: connectedAt)
+                }
+
                 if call.canHangUp {
                     Button(action: onHangUp) {
                         Image(systemName: "phone.down.fill")
@@ -94,6 +99,20 @@ struct CallClosedLiveActivityView: View {
     }
 }
 
+private struct CallTalkTimerText: View {
+    let connectedAt: Date
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1.0)) { context in
+            let elapsed = max(0, context.date.timeIntervalSince(connectedAt))
+            Text(CallMonitorParser.formatTalkDuration(elapsed))
+                .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                .foregroundStyle(.green)
+                .lineLimit(1)
+        }
+    }
+}
+
 struct CallExpandedBannerView: View {
     let call: CallInfo
     let onAnswer: () -> Void
@@ -121,10 +140,17 @@ struct CallExpandedBannerView: View {
                         .foregroundStyle(.white.opacity(0.55))
                         .help("Processed locally on your Mac only")
                 }
-                Text(call.formattedSubtitle)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.75))
-                    .lineLimit(1)
+                HStack(spacing: 6) {
+                    Text(call.formattedSubtitle)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.75))
+                        .lineLimit(1)
+                    if let connectedAt = call.connectedAt {
+                        Text("·")
+                            .foregroundStyle(.white.opacity(0.45))
+                        CallTalkTimerText(connectedAt: connectedAt)
+                    }
+                }
             }
 
             Spacer(minLength: 8)

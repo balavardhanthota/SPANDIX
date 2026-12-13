@@ -28,6 +28,7 @@ struct CallInfo: Equatable {
     let sourceAppName: String
     let canAnswer: Bool
     let canHangUp: Bool
+    let connectedAt: Date?
     let isPreview: Bool
 
     init(
@@ -38,6 +39,7 @@ struct CallInfo: Equatable {
         sourceAppName: String,
         canAnswer: Bool,
         canHangUp: Bool,
+        connectedAt: Date? = nil,
         isPreview: Bool = false
     ) {
         self.callerName = callerName
@@ -47,6 +49,7 @@ struct CallInfo: Equatable {
         self.sourceAppName = sourceAppName
         self.canAnswer = canAnswer
         self.canHangUp = canHangUp
+        self.connectedAt = connectedAt
         self.isPreview = isPreview
     }
 
@@ -136,11 +139,40 @@ enum CallMonitorParser {
         return digitCount >= 7 && digitCount <= 16
     }
 
+    static func parseElapsedDuration(from rawTexts: [String]) -> TimeInterval? {
+        for text in rawTexts {
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard trimmed.range(of: "^\\d{1,2}:\\d{2}(:\\d{2})?$", options: .regularExpression) != nil else {
+                continue
+            }
+            let parts = trimmed.split(separator: ":").compactMap { Int($0) }
+            if parts.count == 2 {
+                return TimeInterval(parts[0] * 60 + parts[1])
+            }
+            if parts.count == 3 {
+                return TimeInterval(parts[0] * 3600 + parts[1] * 60 + parts[2])
+            }
+        }
+        return nil
+    }
+
+    static func formatTalkDuration(_ elapsed: TimeInterval) -> String {
+        let totalSeconds = max(0, Int(elapsed.rounded(.down)))
+        let hours = totalSeconds / 3600
+        let minutes = (totalSeconds % 3600) / 60
+        let seconds = totalSeconds % 60
+        if hours > 0 {
+            return String(format: "%d:%02d:%02d", hours, minutes, seconds)
+        }
+        return String(format: "%02d:%02d", minutes, seconds)
+    }
+
     static func parseCallerDetails(
         from rawTexts: [String],
         hasAnswerAction: Bool,
         hasHangUpAction: Bool,
-        sourceAppName: String = "Phone"
+        sourceAppName: String = "Phone",
+        now: Date = Date()
     ) -> CallInfo? {
         guard hasAnswerAction || hasHangUpAction else { return nil }
 
@@ -149,11 +181,13 @@ enum CallMonitorParser {
             .filter { !$0.isEmpty }
 
         let loweredJoined = cleanedTexts.joined(separator: " ").lowercased()
+        let parsedDuration = parseElapsedDuration(from: cleanedTexts)
         let looksLikeCall = loweredJoined.contains("call")
             || loweredJoined.contains("facetime")
             || loweredJoined.contains("iphone")
             || loweredJoined.contains("ringing")
             || loweredJoined.contains("cellular")
+            || (hasHangUpAction && parsedDuration != nil)
             || hasAnswerAction
 
         guard looksLikeCall else { return nil }
@@ -192,9 +226,13 @@ enum CallMonitorParser {
         }
 
         let isIncoming = hasAnswerAction
+        let isWaitingDial = (detectedState == String(localized: "Calling")) && parsedDuration == nil
+        let connectedAt: Date? = (!isIncoming && !isWaitingDial)
+            ? now.addingTimeInterval(-(parsedDuration ?? 0))
+            : nil
         let fallbackState = isIncoming
             ? String(localized: "Incoming Call")
-            : String(localized: "Active Call")
+            : String(localized: "On Call")
 
         return CallInfo(
             callerName: resolvedName,
@@ -203,7 +241,8 @@ enum CallMonitorParser {
             isIncoming: isIncoming,
             sourceAppName: sourceAppName,
             canAnswer: hasAnswerAction,
-            canHangUp: hasHangUpAction
+            canHangUp: hasHangUpAction,
+            connectedAt: connectedAt
         )
     }
 }
@@ -228,6 +267,8 @@ final class CallMonitorManager: ObservableObject {
     private var pollTimer: Timer?
     private var previewDismissTask: Task<Void, Never>?
     private var enabledObserver: AnyCancellable?
+    private var activeCallStartedAt: Date?
+    private var lastCallerIdentity: (name: String, phone: String?)?
 
     private static let pollInterval: TimeInterval = 0.6
     private static let axTimeout: Float = 0.35
@@ -285,6 +326,7 @@ final class CallMonitorManager: ObservableObject {
         previewDismissTask?.cancel()
         answerTarget = nil
         hangUpTarget = nil
+        activeCallStartedAt = nil
         activeCall = CallInfo(
             callerName: String(localized: "Preview Caller"),
             phoneNumber: "+1 (555) 014-8920",
@@ -293,10 +335,11 @@ final class CallMonitorManager: ObservableObject {
             sourceAppName: "Phone",
             canAnswer: true,
             canHangUp: true,
+            connectedAt: nil,
             isPreview: true
         )
         previewDismissTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(6))
+            try? await Task.sleep(for: .seconds(10))
             guard !Task.isCancelled else { return }
             self?.dismissPreview()
         }
@@ -313,18 +356,21 @@ final class CallMonitorManager: ObservableObject {
     func answerCall() {
         if activeCall?.isPreview == true {
             previewDismissTask?.cancel()
+            let connectedTime = Date()
+            activeCallStartedAt = connectedTime
             activeCall = CallInfo(
                 callerName: String(localized: "Preview Caller"),
                 phoneNumber: "+1 (555) 014-8920",
-                stateLabel: String(localized: "Connected (Preview)"),
+                stateLabel: String(localized: "On Call (Preview)"),
                 isIncoming: false,
                 sourceAppName: "Phone",
                 canAnswer: false,
                 canHangUp: true,
+                connectedAt: connectedTime,
                 isPreview: true
             )
             previewDismissTask = Task { @MainActor [weak self] in
-                try? await Task.sleep(for: .seconds(4))
+                try? await Task.sleep(for: .seconds(12))
                 guard !Task.isCancelled else { return }
                 self?.dismissPreview()
             }
@@ -333,6 +379,7 @@ final class CallMonitorManager: ObservableObject {
 
         guard let target = answerTarget else { return }
         _ = AXUIElementPerformAction(target.element, target.action)
+        activeCallStartedAt = Date()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
             self?.refreshCallState()
         }
@@ -355,6 +402,8 @@ final class CallMonitorManager: ObservableObject {
     private func clearInMemoryCallState() {
         answerTarget = nil
         hangUpTarget = nil
+        activeCallStartedAt = nil
+        lastCallerIdentity = nil
         if activeCall != nil {
             activeCall = nil
         }
@@ -366,7 +415,7 @@ final class CallMonitorManager: ObservableObject {
             hasAccessibilityPermission = trusted
         }
 
-        // Preserve an explicit Settings preview until it is dismissed or times out.
+        // Preserve an explicit Settings preview until dismissed or timed out.
         if activeCall?.isPreview == true {
             return
         }
@@ -376,19 +425,26 @@ final class CallMonitorManager: ObservableObject {
             return
         }
 
-        let targetApps: [(bundleID: String, label: String)] = [
-            ("com.apple.notificationcenterui", "Phone"),
-            ("com.apple.Phone", "Phone"),
-            ("com.apple.InCallService", "Phone"),
-            ("com.apple.FaceTime", "FaceTime")
+        let targetApps: [(bundleID: String, label: String, includeMenuBar: Bool)] = [
+            ("com.apple.notificationcenterui", "Phone", false),
+            ("com.apple.Phone", "Phone", false),
+            ("com.apple.InCallService", "Phone", false),
+            ("com.apple.FaceTime", "FaceTime", true),
+            ("com.apple.controlcenter", "Phone", true)
         ]
 
         for target in targetApps {
-            if let detected = inspectTargetApp(bundleIdentifier: target.bundleID, sourceAppName: target.label) {
+            if let detected = inspectTargetApp(
+                bundleIdentifier: target.bundleID,
+                sourceAppName: target.label,
+                includeMenuBar: target.includeMenuBar
+            ) {
                 answerTarget = detected.answerTarget
                 hangUpTarget = detected.hangUpTarget
-                if activeCall != detected.info {
-                    activeCall = detected.info
+
+                let info = stabilizedCallInfo(from: detected.info)
+                if activeCall != info {
+                    activeCall = info
                 }
                 return
             }
@@ -397,13 +453,59 @@ final class CallMonitorManager: ObservableObject {
         clearInMemoryCallState()
     }
 
+    private func stabilizedCallInfo(from detected: CallInfo) -> CallInfo {
+        if detected.isIncoming {
+            lastCallerIdentity = (detected.callerName, detected.phoneNumber)
+            activeCallStartedAt = nil
+            return detected
+        }
+
+        // Preserve caller name/phone number learned during ringing if active window omits it.
+        let resolvedName: String = {
+            if let last = lastCallerIdentity,
+               detected.callerName.lowercased() == "call" || detected.callerName.lowercased() == "active call" {
+                return last.name
+            }
+            return detected.callerName
+        }()
+        let resolvedPhone = detected.phoneNumber ?? lastCallerIdentity?.phone
+        lastCallerIdentity = (resolvedName, resolvedPhone)
+
+        if let parsedConnectedAt = detected.connectedAt {
+            if let existing = activeCallStartedAt {
+                // Only re-anchor if OS elapsed time differs materially (> 2.5s), otherwise avoid jitter.
+                if abs(existing.timeIntervalSince(parsedConnectedAt)) > 2.5 {
+                    activeCallStartedAt = parsedConnectedAt
+                }
+            } else {
+                activeCallStartedAt = parsedConnectedAt
+            }
+        }
+
+        return CallInfo(
+            callerName: resolvedName,
+            phoneNumber: resolvedPhone,
+            stateLabel: detected.stateLabel,
+            isIncoming: detected.isIncoming,
+            sourceAppName: detected.sourceAppName,
+            canAnswer: detected.canAnswer,
+            canHangUp: detected.canHangUp,
+            connectedAt: activeCallStartedAt,
+            isPreview: detected.isPreview
+        )
+    }
+
     private struct InspectedCall {
         let info: CallInfo
         let answerTarget: AXActionTarget?
         let hangUpTarget: AXActionTarget?
     }
 
-    private func inspectTargetApp(bundleIdentifier: String, sourceAppName: String) -> InspectedCall? {
+    private func inspectTargetApp(
+        bundleIdentifier: String,
+        sourceAppName: String,
+        includeMenuBar: Bool
+    ) -> InspectedCall? {
         guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: bundleIdentifier).first else {
             return nil
         }
@@ -415,6 +517,9 @@ final class CallMonitorManager: ObservableObject {
         if let appChildren: [AXUIElement] = copyAXAttribute(kAXChildrenAttribute as CFString, from: appElement) {
             roots.append(contentsOf: appChildren)
         }
+        if includeMenuBar, let menuBar: AXUIElement = copyAXAttribute(kAXMenuBarAttribute as CFString, from: appElement) {
+            roots.append(menuBar)
+        }
 
         for root in roots {
             if let inspected = inspectElementTree(root, sourceAppName: sourceAppName) {
@@ -425,7 +530,6 @@ final class CallMonitorManager: ObservableObject {
     }
 
     private func inspectElementTree(_ root: AXUIElement, sourceAppName: String) -> InspectedCall? {
-        // Use BFS so shallow notification banners are reached before deep nested subtrees.
         var queue: [AXUIElement] = [root]
         var cursor = 0
         let maxNodes = 600
@@ -471,7 +575,6 @@ final class CallMonitorManager: ObservableObject {
                 }
             }
 
-            // Modern macOS Notification Center banners also expose custom AXActions directly on the alert/banner node.
             if subrole.contains("NotificationCenter") || role == (kAXGroupRole as String) {
                 if let actionNames = copyActionNames(from: element) {
                     for actionName in actionNames {
