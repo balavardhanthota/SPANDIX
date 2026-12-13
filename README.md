@@ -7,22 +7,45 @@
 <p align="center"><strong>Your Mac. More Alive.</strong></p>
 
 <p align="center">
-  Native macOS productivity &amp; dynamic notch utility built in Swift and SwiftUI.
+  Native macOS productivity, Dynamic Island pill &amp; intelligent notch utility built in Swift and SwiftUI.
 </p>
 
 <p align="center">
-  <a href="https://github.com/balavardhanthota/SPANDIX/releases"><img src="https://img.shields.io/github/v/release/balavardhanthota/SPANDIX?style=flat-square&label=release&color=1f2937" alt="Latest release"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-3b82f6?style=flat-square" alt="GPL-3.0 License"></a>
+  <a href="https://github.com/balavardhanthota/SPANDIX/releases"><img src="https://img.shields.io/github/v/release/balavardhanthota/SPANDIX?style=flat-square&label=Download%20Release&color=3b82f6" alt="Download Latest Release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-1f2937?style=flat-square" alt="GPL-3.0 License"></a>
   <a href="https://github.com/balavardhanthota/SPANDIX/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/balavardhanthota/SPANDIX/ci.yml?branch=main&style=flat-square&label=CI" alt="CI Status"></a>
 </p>
 
 ---
 
+## Download & Install
+
+> [!NOTE]
+> Users can download **SPANDIX** directly from **[GitHub Releases](https://github.com/balavardhanthota/SPANDIX/releases)** — no external website is required. *(Until the first tagged DMG release is published on GitHub Releases, follow [Building from Source](#building-from-source) below to run SPANDIX directly from Xcode.)*
+
+1. Go to **[GitHub Releases](https://github.com/balavardhanthota/SPANDIX/releases)** and download the latest **`SPANDIX-<version>.dmg`** (and verify its `.sha256` checksum if provided).
+2. Open the DMG and drag **`SPANDIX.app`** into **`/Applications`**.
+3. Launch **SPANDIX** from `/Applications` and follow onboarding for the optional macOS permissions you want to enable.
+4. **If installing an unnotarized / local test build:** macOS Gatekeeper may ask for confirmation on first open — right-click **`SPANDIX.app` → Open**, or allow it under *System Settings → Privacy & Security*. Production public DMGs require Developer ID signing and Apple notarization (see [docs/RELEASE_GUIDE.md](docs/RELEASE_GUIDE.md)).
+
+---
+
 ## Overview
 
-**SPANDIX** transforms the MacBook notch—and external or non-notched displays—into an intelligent, responsive workspace for media, live activities, timers, system HUDs, and quick utilities.
+**SPANDIX** transforms the MacBook notch—and external or non-notched displays—into an intelligent, responsive workspace for incoming calls, media playback, edge lighting, timers, system HUDs, and quick utilities.
 
 SPANDIX is an independent derivative project built on [Atoll](https://github.com/Ebullioscopic/Atoll) and [boring.notch](https://github.com/TheBoredTeam/boring.notch), licensed under **GPL-3.0**. SPANDIX is not affiliated with or endorsed by Apple.
+
+---
+
+## Screenshots
+
+| Feature | Preview |
+|---|---|
+| **Local Call Live Activity + Edge Lights** (Caller name, mobile number, Lift & Hang Up buttons, hover-locked during calls, plus real live talk timer after lifting) | ![SPANDIX Call Live Activity](docs/images/call-live-activity.png) |
+| **Expanded Notch / Pill Workspace** (Edge Lights, larger album artwork, track progress, Audio Visualizer, Clipboard & Battery pill) | ![SPANDIX Expanded Notch](docs/images/expanded-notch-edge-lights.png) |
+| **Closed Notch / Pill Live Activity** (Album thumbnail, glowing Edge Lights rim, and live spectrogram bars) | ![SPANDIX Closed Notch](docs/images/closed-notch-edge-lights.png) |
+| **Battery & Power Status HUD** | ![SPANDIX Power HUD](docs/images/charging-power-preview.png) |
 
 ---
 
@@ -30,45 +53,33 @@ SPANDIX is an independent derivative project built on [Atoll](https://github.com
 
 Based on the verified implementation in this repository:
 
-- **Dynamic Notch & Floating Island Mode:** Adapts seamlessly to physical MacBook notches and renders a floating pill on non-notched / external displays, with multi-display support, Space persistence, fullscreen auto-hide policies, and custom idle Lottie animations.
-- **Media Player & Live Waveform:** Supports Apple Music, Spotify (with optional Canvas & Like Song OAuth PKCE), YouTube Music desktop API, TIDAL, Amazon Music, Cider, NetEase/QQ Music, and macOS Now Playing (`MediaRemoteAdapter`), plus real-time Metal/CoreAudio waveform visualization, AirPlay device selection, and synced/unsynced lyrics (`lrclib.net`, NetEase, local Apple Music tags).
-- **Live Activities & Timers:** Built-in timer with presets & recurring alerts, Apple Clock timer mirroring, Reminders live activities, browser download progress, Focus / Do Not Disturb indicator, Screen Recording indicator with stop control, camera/microphone privacy indicators, network connectivity HUD, and battery status HUDs.
-- **System HUD Replacement:** Replaces native volume, brightness, keyboard backlight, Caps Lock, and Bluetooth device HUDs, with optional BetterDisplay and Lunar DDC integration and per-app volume control (`AppVolumeTap`).
-- **Productivity Workspace:** Drag-and-drop File Shelf with format conversion and AirDrop / LocalSend peer transfer, built-in Clipboard Manager (or external Maccy integration), Color Picker, two-way Apple Notes sync, embedded Terminal (`SwiftTerm`), Screen Assistant (AI chat with Gemini, OpenAI, Claude, Groq, or local Ollama), LLM usage/quota tracker, Caffeinate keep-awake, and screen/keyboard cleaning mode.
-- **Lock Screen Widgets:** Lock screen media panel, album art / live canvas wallpaper mode, timer widget, weather widget (`Open-Meteo` / `wttr.in`), and reminder widget.
-- **Extensions API:** Supports third-party Live Activities, Lock Screen Widgets, Notch Experiences, and Shelf sharing over XPC (`com.balavardhanthota.spandix.xpc`) and local WebSocket JSON-RPC (`localhost:9020`).
-
----
-
-## Screenshots
-
-> **Note:** Screenshots for SPANDIX will be added here after compiling and capturing the updated UI in Xcode 16+.
-
-| Surface | Status |
-|---|---|
-| Expanded Notch & Media Workspace | *Screenshot placeholder — capture pending Xcode build* |
-| Live Activities & Timers | *Screenshot placeholder — capture pending Xcode build* |
-| Settings & Onboarding | *Screenshot placeholder — capture pending Xcode build* |
+- **Dynamic Notch & Two Pill Styles:**
+  - Switch between **Standard Notch** and **Dynamic Island Pill** (including on built-in notched MacBooks), with **iPhone Pill** (continuous rounded corners) or **Classic Dynamic Island** curvature.
+  - **4-Axis Live Size Controls** (*Settings → Appearance → Notch & Pill size*): interactively adjust **Closed Length** (left ↔ right), **Closed Width** (top ↕ bottom), **Opened Length** (left ↔ right), and **Opened Width** (top ↕ bottom) in both Standard and Minimalistic modes.
+- **Luminous Edge Lights:**
+  - Perimeter rim lighting in **SPANDIX Glow** (Electric Blue / Indigo), **System Accent**, **Music Album Tint**, or **Spectrum** styles, with adjustable intensity and optional active-only visibility.
+- **Local-Only Call Live Activity (*Settings → Calls*):**
+  - Displays incoming/active caller **name**, **mobile number**, **Lift (Accept)** and **Hang Up (Decline/End)** buttons, plus a real-time **talk timer (`MM:SS`)** once lifted.
+  - Locks hover/tap opening on the closed notch while a call is active so moving your mouse to answer or hang up never opens the internal music screen accidentally.
+  - **100% local in volatile RAM:** Reads local `NotificationCenter`, `FaceTime`, `Phone`, `InCallService`, and menu bar call status strictly via macOS Accessibility — zero network traffic and zero disk call logs.
+- **Media Player, Larger Artwork & Lyrics:**
+  - Supports Apple Music, Spotify (with optional Canvas & Like Song OAuth PKCE), YouTube Music desktop API, TIDAL, Amazon Music, Cider, NetEase/QQ Music, and macOS Now Playing (`MediaRemoteAdapter`), plus real-time Metal/CoreAudio waveform visualization, AirPlay device selection, browser/YouTube title cleanup, and synced/untimed lyrics (`lrclib.net`, NetEase, local Apple Music tags).
+- **In-Pill Clipboard Manager (*Settings → Clipboard*):**
+  - Copy/paste history (`Inside Notch / Pill` by default, plus Panel/Popover/Split modes) with a 1-tap header icon inside both Standard and Minimalistic pills, drag-and-drop cards, and optional history persistence.
+- **Live Activities, Clock Timers & Reminders:**
+  - Built-in timer with presets, **Mirror macOS Clock timers** (*Settings → Timer*), **Reminders & Calendar** live activities (*Settings → Calendar*), browser download progress, Focus / Do Not Disturb indicator, Screen Recording indicator with stop control, camera/microphone privacy indicators, network connectivity HUD, and battery status HUDs.
+- **Volume & System HUD Toggles (*Settings → Controls*):**
+  - Replace native volume, brightness, keyboard backlight, Caps Lock, and Bluetooth device HUDs with clean ON/OFF toggles (including BetterDisplay & Lunar DDC) and per-app volume control (`AppVolumeTap`).
+- **Productivity Workspace & Lock Screen Widgets:**
+  - Drag-and-drop File Shelf with format conversion and AirDrop / LocalSend peer transfer, Color Picker, two-way Apple Notes sync, embedded Terminal (`SwiftTerm`), Screen Assistant (AI chat with Gemini, OpenAI, Claude, Groq, or local Ollama), LLM usage/quota tracker, Caffeinate keep-awake, Lock Screen media/timer/weather/reminder widgets, and XPC (`com.balavardhanthota.spandix.xpc`) + local WebSocket (`localhost:9020`) Extensions API.
 
 ---
 
 ## System Requirements
 
 - **macOS:** macOS 14.6 (Sonoma) or later (macOS 15+ recommended for full test suite & lock-screen features).
-- **Hardware:** Apple Silicon (arm64) Macs and Intel Macs supported by the target SDK; designed for MacBooks with a notch and compatible with external / non-notched displays.
-- **Build Tools:** Xcode 16 or later (Swift 6.1+ toolchain) for full `.app` compilation.
-
----
-
-## Installation
-
-> Public prebuilt releases will be published on [GitHub Releases](https://github.com/balavardhanthota/SPANDIX/releases) once Developer ID signing, Apple notarization, and Sparkle EdDSA keys are configured (see [docs/RELEASE_GUIDE.md](docs/RELEASE_GUIDE.md)).
-
-When installing a signed release DMG:
-
-1. Download `SPANDIX-<version>.dmg` and verify its `.sha256` checksum.
-2. Drag **SPANDIX.app** to `/Applications`.
-3. Launch SPANDIX and complete the guided onboarding to grant any optional macOS permissions you choose to enable.
+- **Hardware:** Apple Silicon (arm64) Macs and Intel Macs supported by the target SDK; designed for MacBooks with a notch and external / non-notched displays.
+- **Build Tools (for building from source):** Xcode 16 or later (Swift 6.1+ toolchain).
 
 ---
 
@@ -78,7 +89,7 @@ SPANDIX only requests permissions for the features you opt into:
 
 | Permission | Purpose | Required? |
 |---|---|---|
-| **Accessibility** | Intercept media/volume/brightness keys for custom HUDs, TIDAL menu controls, and focus/dock integration. | Optional (for HUD replacement) |
+| **Accessibility** | Local Call Live Activity (`NotificationCenter` / `FaceTime` Lift & Hang Up), Clock timer mirroring, media/volume/brightness HUD interception, and TIDAL controls. All call data stays 100% local in memory. | Optional (required for Calls, HUDs & Clock mirror) |
 | **Calendar & Reminders** | Display upcoming calendar events and reminder live activities in the notch and lock screen. | Optional |
 | **Camera** | Live preview for the notch Mirror feature (no video is recorded or saved). | Optional |
 | **Microphone / Audio Capture** | Real-time music waveform visualization, per-app volume routing, and voice input for Screen Assistant. | Optional |
@@ -99,8 +110,7 @@ open DynamicIsland.xcodeproj
 ```
 
 1. Select the **`DynamicIsland`** scheme in Xcode (product output: **`SPANDIX.app`**).
-2. Configure your signing team under **Signing & Capabilities** (or build locally for development).
-3. Press **Cmd + R** to build and run.
+2. Press **Cmd + R** (`⌘R`) to build and run.
 
 ### Command-line build (CI / local with Xcode installed)
 
@@ -108,17 +118,28 @@ open DynamicIsland.xcodeproj
 xcodebuild build \
   -project DynamicIsland.xcodeproj \
   -scheme DynamicIsland \
+  -configuration Release \
   -destination "platform=macOS" \
   CODE_SIGN_IDENTITY="-" \
   CODE_SIGNING_REQUIRED=NO
 ```
 
-### Running standalone regression tests (works with Command Line Tools)
+### Running standalone & Xcode tests
 
 ```sh
+# Standalone Python & Swift regression checks
 TMPDIR=/tmp CLANG_MODULE_CACHE_PATH=/tmp/mc SWIFT_MODULECACHE_PATH=/tmp/mc \
   python3 -m unittest discover -s tests -p "test_*.py" -v
 bash tests/run_timer_alert_regression.sh
+
+# Full Xcode unit test suite
+xcodebuild test \
+  -project DynamicIsland.xcodeproj \
+  -scheme DynamicIsland \
+  -destination "platform=macOS" \
+  -only-testing:DynamicIslandTests \
+  CODE_SIGN_IDENTITY="-" \
+  CODE_SIGNING_REQUIRED=NO
 ```
 
 ---
@@ -143,23 +164,23 @@ Protocol compatibility with `AtollExtensionKit` descriptors and JSON-RPC methods
 
 ## Known Limitations
 
-- **Developer ID Signing & Auto-Updates:** Prebuilt notarized DMGs and Sparkle EdDSA auto-updates require the maintainer's Apple Developer ID signing credentials and EdDSA keys (`SUPublicEDKey` is currently left unconfigured in `DynamicIsland/Info.plist` until release signing is provisioned; see [docs/RELEASE_GUIDE.md](docs/RELEASE_GUIDE.md)).
+- **Developer ID Signing & Auto-Updates:** Prebuilt notarized DMGs and Sparkle EdDSA auto-updates require the maintainer's Apple Developer ID signing credentials and EdDSA keys (`SUPublicEDKey` is currently unconfigured in `DynamicIsland/Info.plist` until release signing is provisioned; see [docs/RELEASE_GUIDE.md](docs/RELEASE_GUIDE.md)).
 - **Accessibility Permission on Local Rebuilds:** Rebuilding locally with ad-hoc signing changes the app's code signature, so macOS may require removing and re-adding **SPANDIX** under *System Settings → Privacy & Security → Accessibility*.
-- **Full Xcode Required:** Building the full `SPANDIX.app` bundle and running `DynamicIslandTests` requires Xcode (`xcodebuild`) and macOS 14.6+; Command Line Tools alone can only execute the standalone Python and `swiftc` regression checks.
+- **Full Xcode Required:** Building `SPANDIX.app` and running `DynamicIslandTests` requires Xcode (`xcodebuild`) and macOS 14.6+; Command Line Tools alone run only the standalone Python and `swiftc` regression checks.
 
 ---
 
 ## Troubleshooting & FAQ
 
-- **Accessibility shows enabled in System Settings but HUDs don't appear:** After rebuilding or re-signing the app, macOS TCC can retain a stale code-signature entry. Remove **SPANDIX** from *System Settings → Privacy & Security → Accessibility* using the `−` button and add it back.
+- **Accessibility shows enabled in System Settings but Calls, Clock Timers, or HUDs don't work:** After rebuilding or updating the app, macOS TCC can retain a stale code-signature entry. Remove **SPANDIX** from *System Settings → Privacy & Security → Accessibility* using the `−` button and add it back (or click **Grant Call Access** under *Settings → Calls*).
 - **Native macOS volume/brightness HUD still appears:** Ensure Accessibility permission is granted and System HUD replacement is enabled in *SPANDIX Settings → Controls*.
-- **Full-text Xcode build fails with `xcodebuild requires Xcode`:** Install full **Xcode 16+** from the Mac App Store / Apple Developer and run `sudo xcode-select -s /Applications/Xcode.app/Contents/Developer`.
+- **Timer or Clipboard tab missing in Settings sidebar:** Both remain accessible in *Settings → Productivity* even when Minimalistic UI is enabled; for the full multi-tab expanded notch bar, turn off **Enable Minimalistic UI** in *Settings → General*.
 
 ---
 
 ## Security & Privacy
 
-See [SECURITY.md](SECURITY.md) for vulnerability reporting and [docs/SECURITY.md](docs/SECURITY.md) for an accurate inventory of local storage, Keychain items, permissions, and outbound network requests.
+See [SECURITY.md](SECURITY.md) for vulnerability reporting and [docs/SECURITY.md](docs/SECURITY.md) for an accurate inventory of local storage, Keychain items, local-only Call Live Activity, permissions, and outbound network requests.
 
 ---
 
