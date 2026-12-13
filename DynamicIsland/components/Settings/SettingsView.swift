@@ -253,7 +253,7 @@ private enum SettingsSearchIndex {
         SettingsSearchEntry(tab: .general, title: "Show on all displays", keywords: ["multi-display", "external monitor"], highlightID: SettingsTab.general.highlightID(for: "Show on all displays")),
         SettingsSearchEntry(tab: .general, title: "Show on a specific display", keywords: ["preferred screen", "display picker"], highlightID: SettingsTab.general.highlightID(for: "Show on a specific display")),
         SettingsSearchEntry(tab: .general, title: "Automatically switch displays", keywords: ["auto switch", "displays"], highlightID: SettingsTab.general.highlightID(for: "Automatically switch displays")),
-        SettingsSearchEntry(tab: .general, title: "Hide Dynamic Island during screenshots & recordings", keywords: ["privacy", "screenshot", "recording"], highlightID: SettingsTab.general.highlightID(for: "Hide Dynamic Island during screenshots & recordings")),
+        SettingsSearchEntry(tab: .general, title: "Hide SPANDIX during screenshots & recordings", keywords: ["privacy", "screenshot", "recording", "spandix"], highlightID: SettingsTab.general.highlightID(for: "Hide SPANDIX during screenshots & recordings")),
         SettingsSearchEntry(tab: .general, title: "Enable Keep Awake", keywords: ["caffeinate", "keep awake", "prevent sleep", "insomnia", "no sleep"], highlightID: SettingsTab.general.highlightID(for: "Enable Keep Awake")),
         SettingsSearchEntry(tab: .general, title: "Show Keep Awake icon in the notch", keywords: ["caffeinate", "keep awake", "icon", "notch"], highlightID: SettingsTab.general.highlightID(for: "Show Keep Awake icon in the notch")),
         SettingsSearchEntry(tab: .general, title: "Default duration", keywords: ["caffeinate", "keep awake", "duration", "timeout"], highlightID: SettingsTab.general.highlightID(for: "Default duration")),
@@ -364,7 +364,7 @@ private enum SettingsSearchIndex {
         SettingsSearchEntry(tab: .media, title: "Lyrics cache", keywords: ["lyrics", "cache", "disk", "storage", "offline", "clear"], highlightID: SettingsTab.media.highlightID(for: "Show lyrics")),
         SettingsSearchEntry(tab: .media, title: "Side lyrics width", keywords: ["lyrics", "width", "panel"], highlightID: SettingsTab.media.highlightID(for: "Side lyrics width")),
         SettingsSearchEntry(tab: .media, title: "Side lyrics horizontal offset", keywords: ["lyrics", "offset", "panel"], highlightID: SettingsTab.media.highlightID(for: "Side lyrics horizontal offset")),
-        SettingsSearchEntry(tab: .media, title: "Show live canvas in Dynamic Island", keywords: ["canvas", "live canvas", "album art", "dynamic island", "spotify canvas"], highlightID: SettingsTab.media.highlightID(for: "Show live canvas in Dynamic Island")),
+        SettingsSearchEntry(tab: .media, title: "Show live canvas in SPANDIX", keywords: ["canvas", "live canvas", "album art", "spandix", "spotify canvas"], highlightID: SettingsTab.media.highlightID(for: "Show live canvas in SPANDIX")),
         SettingsSearchEntry(tab: .media, title: "Auto-hide inactive notch media player", keywords: ["auto hide", "inactive", "placeholder", "notch media"], highlightID: SettingsTab.media.highlightID(for: "Auto-hide inactive notch media player")),
         SettingsSearchEntry(tab: .media, title: "Show Change Media Output control", keywords: ["airplay", "route picker", "media output"], highlightID: SettingsTab.media.highlightID(for: "Show Change Media Output control")),
         SettingsSearchEntry(tab: .media, title: "Enable album art parallax", keywords: ["parallax", "lock screen", "album art"], highlightID: SettingsTab.media.highlightID(for: "Enable album art parallax")),
@@ -1204,9 +1204,9 @@ struct GeneralSettings: View {
                 .disabled(showOnAllDisplays)
                 .settingsHighlight(id: highlightID("Automatically switch displays"))
                 Defaults.Toggle(key: .hideDynamicIslandFromScreenCapture) {
-                    Text("Hide Dynamic Island during screenshots & recordings")
+                    Text("Hide SPANDIX during screenshots & recordings")
                 }
-                .settingsHighlight(id: highlightID("Hide Dynamic Island during screenshots & recordings"))
+                .settingsHighlight(id: highlightID("Hide SPANDIX during screenshots & recordings"))
             } header: {
                 Text("System features")
             }
@@ -1923,7 +1923,7 @@ struct Downloads: View {
             } header: {
                 Text("Download detection")
             } footer: {
-                Text("Shows a live activity in the Dynamic Island while a file is downloading. Works with Safari, Firefox, and Chrome and the browsers built on it — Edge, Brave, Arc, Vivaldi and Opera. Only your Downloads folder is watched, so a file saved anywhere else will not appear.")
+                Text("Shows a live activity in SPANDIX while a file is downloading. Works with Safari, Firefox, and Chrome and the browsers built on it — Edge, Brave, Arc, Vivaldi and Opera. Only your Downloads folder is watched, so a file saved anywhere else will not appear.")
             }
         }
         .navigationTitle("Downloads")
@@ -3017,7 +3017,7 @@ struct HUD: View {
             if !hasAccessibilityPermission && !enableThirdPartyDDCIntegration {
                 Section {
                     SettingsPermissionCallout(
-                        message: "Accessibility permission lets Dynamic Island replace the native volume, brightness, and keyboard HUDs.",
+                        message: "Accessibility permission lets SPANDIX replace the native volume, brightness, and keyboard HUDs.",
                         requestAction: { accessibilityPermission.requestAuthorizationPrompt() },
                         openSettingsAction: { accessibilityPermission.openSystemSettings() },
                         footnote: SettingsPermissionCallout.accessibilityStaleEntryHint
@@ -3053,7 +3053,7 @@ struct HUD: View {
             } header: {
                 Text("Audio feedback")
             } footer: {
-                Text("Requires Accessibility permission so Dynamic Island can intercept the hardware volume keys.")
+                Text("Requires Accessibility permission so SPANDIX can intercept the hardware volume keys.")
                     .foregroundStyle(.secondary)
                     .font(.caption)
             }
@@ -3116,7 +3116,7 @@ struct HUD: View {
                 }
                 .settingsHighlight(id: highlightID("Show percentages beside progress bars"))
             } header: {
-                Text("Dynamic Island progress bars")
+                Text("SPANDIX progress bars")
             } footer: {
                 if colorCodingDisabled {
                     Text("Color-coded fills and smooth gradients are unavailable in Segmented mode. Switch to Hierarchical or Gradient to adjust these options.")
@@ -3423,10 +3423,10 @@ struct Media: View {
 
             Section {
                 Defaults.Toggle(key: .showStandardMediaControls) {
-                    Text("Show media controls in Dynamic Island")
+                    Text("Show media controls in SPANDIX")
                 }
                 .disabled(enableMinimalisticUI)
-                .settingsHighlight(id: highlightID("Show media controls in Dynamic Island"))
+                .settingsHighlight(id: highlightID("Show media controls in SPANDIX"))
 
                 Defaults.Toggle(key: .autoHideInactiveNotchMediaPlayer) {
                     Text("Auto-hide inactive notch media player")
@@ -3461,7 +3461,7 @@ struct Media: View {
                     Defaults[.enableFullscreenMediaDetection] = hideNotchOption != .never
                 }
             } header: {
-                Text("Dynamic Island visibility")
+                Text("SPANDIX visibility")
             }
             Section {
                 Defaults.Toggle(key: .showShuffleAndRepeat) {
@@ -3518,9 +3518,9 @@ struct Media: View {
                 .disabled(!coordinator.musicLiveActivityEnabled || standardControlsSuppressed)
                 .help("Displays play/pause and skip buttons beside the notch while music is active. Disabled by default.")
                 Defaults.Toggle(key: .showLiveCanvasInDynamicIsland) {
-                    Text("Show live canvas in Dynamic Island")
+                    Text("Show live canvas in SPANDIX")
                 }
-                .settingsHighlight(id: highlightID("Show live canvas in Dynamic Island"))
+                .settingsHighlight(id: highlightID("Show live canvas in SPANDIX"))
                 .help("Replaces the artwork tile with the live canvas when the current app provides one, and reuses that moving canvas for the surrounding lighting effect.")
                 
                 //Parallax Effect Intensity to control how much parallax is wanted
@@ -3579,7 +3579,7 @@ struct Media: View {
                     enableMinimalisticUI
                         ? "Disable Minimalistic UI to show lyrics."
                         : !showStandardMediaControls
-                            ? "Enable Dynamic Island media controls to show lyrics."
+                            ? "Enable SPANDIX media controls to show lyrics."
                             : ""
                 )
                 .settingsHighlight(id: highlightID("Show lyrics"))
@@ -3705,7 +3705,7 @@ struct Media: View {
                         .foregroundStyle(.secondary)
                 }
                 if !showStandardMediaControls {
-                    Text("Enable Dynamic Island media controls to use lyrics.")
+                    Text("Enable SPANDIX media controls to use lyrics.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -4100,7 +4100,7 @@ struct CalendarSettings: View {
 
                 Section(
                     header: Text("Calendar Widget"),
-                    footer: Text("Displays your next upcoming calendar event above or below the weather capsule. Calendar selection here is independent from the Dynamic Island calendar filter.")
+                    footer: Text("Displays your next upcoming calendar event above or below the weather capsule. Calendar selection here is independent from the SPANDIX calendar filter.")
                         .foregroundStyle(.secondary)
                         .font(.caption)
                 ) {
@@ -6344,7 +6344,7 @@ struct LockScreenSettings: View {
                     }
 
                     if !showStandardMediaControls {
-                        Text("Enable Dynamic Island media controls to manage the lock screen panel.")
+                        Text("Enable SPANDIX media controls to manage the lock screen panel.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -6730,7 +6730,7 @@ struct LockScreenSettings: View {
                 } header: {
                     Text("Calendar widget")
                 } footer: {
-                    Text("Displays your next upcoming calendar event above or below the weather capsule. Calendar selection here is independent from the Dynamic Island calendar filter.")
+                    Text("Displays your next upcoming calendar event above or below the weather capsule. Calendar selection here is independent from the SPANDIX calendar filter.")
                 }
 
                 LockScreenPositioningControls()
@@ -7512,7 +7512,7 @@ struct Shortcuts: View {
                 } header: {
                     Text("Navigation")
                 } footer: {
-                    Text("Toggle the Dynamic Island open or closed from anywhere.")
+                    Text("Toggle SPANDIX open or closed from anywhere.")
                         .multilineTextAlignment(.trailing)
                         .foregroundStyle(.secondary)
                         .font(.caption)
@@ -8789,7 +8789,7 @@ struct StatsSettings: View {
                     Text("Graph visibility")
                 } footer: {
                     if enabledGraphsCount >= 4 {
-                        Text("With \(enabledGraphsCount) graphs enabled, the Dynamic Island will expand horizontally to accommodate all graphs in a single row.")
+                        Text("With \(enabledGraphsCount) graphs enabled, the SPANDIX notch will expand horizontally to accommodate all graphs in a single row.")
                             .multilineTextAlignment(.trailing)
                             .foregroundStyle(.secondary)
                             .font(.caption)

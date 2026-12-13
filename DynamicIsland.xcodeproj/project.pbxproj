@@ -927,9 +927,9 @@
 				INFOPLIST_KEY_MetalCaptureEnabled = YES;
 				INFOPLIST_KEY_NSAppleEventsUsageDescription = "SPANDIX uses AppleScripts to control Spotify, Apple Music, and Notes.";
 				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "SPANDIX needs Bluetooth access to detect when audio devices connect and display their battery status in the HUD.";
-				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Show calender events inside the notch";
-				INFOPLIST_KEY_NSCalendarsUsageDescription = "Need for Calendar Mode";
-				INFOPLIST_KEY_NSCameraUsageDescription = "We need your camera for Mirror mode";
+				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "SPANDIX shows calendar events inside the notch.";
+				INFOPLIST_KEY_NSCalendarsUsageDescription = "SPANDIX needs calendar access to display your upcoming events.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "SPANDIX needs camera access for Mirror mode.";
 				INFOPLIST_KEY_NSDesktopFolderUsageDescription = "SPANDIX needs access to save screenshots to your desktop.";
 				INFOPLIST_KEY_NSDocumentsFolderUsageDescription = "SPANDIX needs access to save and read shelf dragged files.";
 				INFOPLIST_KEY_NSDownloadsFolderUsageDescription = "SPANDIX needs access to read files in the downloads folder.";
@@ -1002,9 +1002,9 @@
 				INFOPLIST_KEY_MetalCaptureEnabled = YES;
 				INFOPLIST_KEY_NSAppleEventsUsageDescription = "SPANDIX uses AppleScripts to control Spotify, Apple Music, and Notes.";
 				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "SPANDIX needs Bluetooth access to detect when audio devices connect and display their battery status in the HUD.";
-				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Show calender events inside the notch";
-				INFOPLIST_KEY_NSCalendarsUsageDescription = "Need for Calendar Mode";
-				INFOPLIST_KEY_NSCameraUsageDescription = "We need your camera for Mirror mode";
+				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "SPANDIX shows calendar events inside the notch.";
+				INFOPLIST_KEY_NSCalendarsUsageDescription = "SPANDIX needs calendar access to display your upcoming events.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "SPANDIX needs camera access for Mirror mode.";
 				INFOPLIST_KEY_NSDesktopFolderUsageDescription = "SPANDIX needs access to save screenshots to your desktop.";
 				INFOPLIST_KEY_NSDocumentsFolderUsageDescription = "SPANDIX needs access to save and read shelf dragged files.";
 				INFOPLIST_KEY_NSDownloadsFolderUsageDescription = "SPANDIX needs access to read files in the downloads folder.";

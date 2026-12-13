@@ -141,6 +141,14 @@ Protocol compatibility with `AtollExtensionKit` descriptors and JSON-RPC methods
 
 ---
 
+## Known Limitations
+
+- **Developer ID Signing & Auto-Updates:** Prebuilt notarized DMGs and Sparkle EdDSA auto-updates require the maintainer's Apple Developer ID signing credentials and EdDSA keys (`SUPublicEDKey` is currently left unconfigured in `DynamicIsland/Info.plist` until release signing is provisioned; see [docs/RELEASE_GUIDE.md](docs/RELEASE_GUIDE.md)).
+- **Accessibility Permission on Local Rebuilds:** Rebuilding locally with ad-hoc signing changes the app's code signature, so macOS may require removing and re-adding **SPANDIX** under *System Settings → Privacy & Security → Accessibility*.
+- **Full Xcode Required:** Building the full `SPANDIX.app` bundle and running `DynamicIslandTests` requires Xcode (`xcodebuild`) and macOS 14.6+; Command Line Tools alone can only execute the standalone Python and `swiftc` regression checks.
+
+---
+
 ## Troubleshooting & FAQ
 
 - **Accessibility shows enabled in System Settings but HUDs don't appear:** After rebuilding or re-signing the app, macOS TCC can retain a stale code-signature entry. Remove **SPANDIX** from *System Settings → Privacy & Security → Accessibility* using the `−` button and add it back.

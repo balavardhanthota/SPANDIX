@@ -35,7 +35,7 @@ struct HUDsTip: Tip {
     
     
     var image: Image? {
-        AppIcon(for: "dynamicisland.DynamicIsland")
+        AppIcon(for: Bundle.main.bundleIdentifier ?? "com.balavardhanthota.spandix")
     }
     
     var actions: [Action] {
@@ -57,7 +57,7 @@ struct CBTip: Tip {
     
     
     var image: Image? {
-        AppIcon(for: "dynamicisland.DynamicIsland")
+        AppIcon(for: Bundle.main.bundleIdentifier ?? "com.balavardhanthota.spandix")
     }
     
     var actions: [Action] {

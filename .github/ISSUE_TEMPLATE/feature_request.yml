@@ -1,0 +1,28 @@
+name: Feature Request
+description: Propose a new feature or enhancement for SPANDIX
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Suggest an enhancement for **SPANDIX**. See `docs/ROADMAP.md` for planned areas and feasibility notes.
+  - type: textarea
+    id: summary
+    attributes:
+      label: Feature Summary
+      description: What would you like SPANDIX to do?
+    validations:
+      required: true
+  - type: textarea
+    id: use_case
+    attributes:
+      label: Motivation / Use Case
+      description: What workflow or problem does this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: constraints
+    attributes:
+      label: macOS API / Privacy Considerations (Optional)
+      description: Note any macOS permissions, Accessibility APIs, or privacy requirements involved.
