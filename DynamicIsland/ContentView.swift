@@ -855,16 +855,18 @@ struct ContentView: View {
                     .onHover { hovering in
                         handleHover(hovering)
                     }
-                    .onTapGesture {
-                        guard !isConnectivityHUDVisible else { return }
-                        guard !recordingOpenGestureLocked else { return }
-                        if handleClosedMusicWaveformTapIfNeeded() {
-                            return
+                    .conditionalModifier(vm.notchState == .closed) { closedView in
+                        closedView.onTapGesture {
+                            guard !isConnectivityHUDVisible else { return }
+                            guard !recordingOpenGestureLocked else { return }
+                            if handleClosedMusicWaveformTapIfNeeded() {
+                                return
+                            }
+                            if Defaults[.enableHaptics] {
+                                triggerHapticIfAllowed()
+                            }
+                            openNotch()
                         }
-                        if vm.notchState == .closed && Defaults[.enableHaptics] {
-                            triggerHapticIfAllowed()
-                        }
-                        openNotch()
                     }
                     .conditionalModifier(Defaults[.enableGestures]) { view in
                         view

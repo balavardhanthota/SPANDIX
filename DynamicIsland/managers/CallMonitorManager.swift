@@ -28,6 +28,27 @@ struct CallInfo: Equatable {
     let sourceAppName: String
     let canAnswer: Bool
     let canHangUp: Bool
+    let isPreview: Bool
+
+    init(
+        callerName: String,
+        phoneNumber: String?,
+        stateLabel: String,
+        isIncoming: Bool,
+        sourceAppName: String,
+        canAnswer: Bool,
+        canHangUp: Bool,
+        isPreview: Bool = false
+    ) {
+        self.callerName = callerName
+        self.phoneNumber = phoneNumber
+        self.stateLabel = stateLabel
+        self.isIncoming = isIncoming
+        self.sourceAppName = sourceAppName
+        self.canAnswer = canAnswer
+        self.canHangUp = canHangUp
+        self.isPreview = isPreview
+    }
 
     var formattedSubtitle: String {
         if let phoneNumber, !phoneNumber.isEmpty, phoneNumber != callerName {
@@ -56,14 +77,20 @@ enum CallMonitorParser {
         "connecting",
         "accept",
         "answer",
+        "lift",
+        "pick up",
         "decline",
         "end",
+        "end call",
         "hang up",
         "close",
+        "dismiss",
         "audio",
         "video",
         "mute",
-        "speaker"
+        "speaker",
+        "notification center",
+        "notifications"
     ]
 
     static func classifyButtonAction(
@@ -78,12 +105,13 @@ enum CallMonitorParser {
         for text in candidates {
             if text == "accept" || text == "answer" || text == "lift" || text == "pick up"
                 || text.contains("accept call") || text.contains("answer call")
-                || text == "join" {
+                || text == "join" || text.contains("name:accept") || text.contains("name:answer") {
                 return .answer
             }
             if text == "decline" || text == "end" || text == "end call"
                 || text == "hang up" || text == "hangup" || text == "reject"
-                || text.contains("decline call") || text.contains("end call") {
+                || text.contains("decline call") || text.contains("end call")
+                || text.contains("name:decline") || text.contains("name:end") {
                 return .hangUp
             }
         }
@@ -125,6 +153,7 @@ enum CallMonitorParser {
             || loweredJoined.contains("facetime")
             || loweredJoined.contains("iphone")
             || loweredJoined.contains("ringing")
+            || loweredJoined.contains("cellular")
             || hasAnswerAction
 
         guard looksLikeCall else { return nil }
@@ -148,7 +177,6 @@ enum CallMonitorParser {
             }
 
             if !ignoredBannerLabels.contains(lower), callerName == nil {
-                // Skip pure duration labels like "00:42".
                 if text.range(of: "^\\d{1,2}:\\d{2}(:\\d{2})?$", options: .regularExpression) == nil {
                     callerName = text
                 }
@@ -180,21 +208,28 @@ enum CallMonitorParser {
     }
 }
 
-/// Inspects local macOS call notifications / FaceTime UI strictly in volatile memory.
-/// Never stores call metadata, phone numbers, or history to disk and never transmits
-/// any call details off-device.
+/// Inspects local macOS call notifications / FaceTime / Phone UI strictly in volatile memory.
+/// Never writes call metadata, phone numbers, or history to disk and never transmits any
+/// call details off-device.
 @MainActor
 final class CallMonitorManager: ObservableObject {
     static let shared = CallMonitorManager()
 
     @Published private(set) var activeCall: CallInfo?
+    @Published private(set) var hasAccessibilityPermission: Bool = AXIsProcessTrusted()
 
-    private var answerButtonElement: AXUIElement?
-    private var hangUpButtonElement: AXUIElement?
+    private struct AXActionTarget {
+        let element: AXUIElement
+        let action: CFString
+    }
+
+    private var answerTarget: AXActionTarget?
+    private var hangUpTarget: AXActionTarget?
     private var pollTimer: Timer?
+    private var previewDismissTask: Task<Void, Never>?
     private var enabledObserver: AnyCancellable?
 
-    private static let pollInterval: TimeInterval = 0.65
+    private static let pollInterval: TimeInterval = 0.6
     private static let axTimeout: Float = 0.35
 
     private init() {
@@ -207,6 +242,20 @@ final class CallMonitorManager: ObservableObject {
                     self?.stopMonitoring()
                 }
             }
+    }
+
+    func refreshAccessibilityStatus() {
+        hasAccessibilityPermission = AXIsProcessTrusted()
+    }
+
+    func requestAccessibilityPermission() {
+        let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
+        _ = AXIsProcessTrustedWithOptions(options)
+        refreshAccessibilityStatus()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
+            self?.refreshAccessibilityStatus()
+            self?.refreshCallState()
+        }
     }
 
     func startMonitoring() {
@@ -227,56 +276,131 @@ final class CallMonitorManager: ObservableObject {
     func stopMonitoring() {
         pollTimer?.invalidate()
         pollTimer = nil
+        previewDismissTask?.cancel()
+        previewDismissTask = nil
         clearInMemoryCallState()
     }
 
+    func triggerTestPreview() {
+        previewDismissTask?.cancel()
+        answerTarget = nil
+        hangUpTarget = nil
+        activeCall = CallInfo(
+            callerName: String(localized: "Preview Caller"),
+            phoneNumber: "+1 (555) 014-8920",
+            stateLabel: String(localized: "Incoming Call (Preview)"),
+            isIncoming: true,
+            sourceAppName: "Phone",
+            canAnswer: true,
+            canHangUp: true,
+            isPreview: true
+        )
+        previewDismissTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(6))
+            guard !Task.isCancelled else { return }
+            self?.dismissPreview()
+        }
+    }
+
+    func dismissPreview() {
+        previewDismissTask?.cancel()
+        previewDismissTask = nil
+        if activeCall?.isPreview == true {
+            clearInMemoryCallState()
+        }
+    }
+
     func answerCall() {
-        guard let button = answerButtonElement else { return }
-        _ = AXUIElementPerformAction(button, kAXPressAction as CFString)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+        if activeCall?.isPreview == true {
+            previewDismissTask?.cancel()
+            activeCall = CallInfo(
+                callerName: String(localized: "Preview Caller"),
+                phoneNumber: "+1 (555) 014-8920",
+                stateLabel: String(localized: "Connected (Preview)"),
+                isIncoming: false,
+                sourceAppName: "Phone",
+                canAnswer: false,
+                canHangUp: true,
+                isPreview: true
+            )
+            previewDismissTask = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(4))
+                guard !Task.isCancelled else { return }
+                self?.dismissPreview()
+            }
+            return
+        }
+
+        guard let target = answerTarget else { return }
+        _ = AXUIElementPerformAction(target.element, target.action)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
             self?.refreshCallState()
         }
     }
 
     func hangUpCall() {
-        guard let button = hangUpButtonElement else {
+        if activeCall?.isPreview == true {
+            dismissPreview()
+            return
+        }
+
+        guard let target = hangUpTarget else {
             clearInMemoryCallState()
             return
         }
-        _ = AXUIElementPerformAction(button, kAXPressAction as CFString)
+        _ = AXUIElementPerformAction(target.element, target.action)
         clearInMemoryCallState()
     }
 
     private func clearInMemoryCallState() {
-        answerButtonElement = nil
-        hangUpButtonElement = nil
+        answerTarget = nil
+        hangUpTarget = nil
         if activeCall != nil {
             activeCall = nil
         }
     }
 
     private func refreshCallState() {
-        guard Defaults[.enableCallLiveActivity], AXIsProcessTrusted() else {
+        let trusted = AXIsProcessTrusted()
+        if hasAccessibilityPermission != trusted {
+            hasAccessibilityPermission = trusted
+        }
+
+        // Preserve an explicit Settings preview until it is dismissed or times out.
+        if activeCall?.isPreview == true {
+            return
+        }
+
+        guard Defaults[.enableCallLiveActivity], trusted else {
             clearInMemoryCallState()
             return
         }
 
-        if let detected = inspectTargetApp(bundleIdentifier: "com.apple.notificationcenterui", sourceAppName: "Phone")
-            ?? inspectTargetApp(bundleIdentifier: "com.apple.FaceTime", sourceAppName: "FaceTime") {
-            answerButtonElement = detected.answerButton
-            hangUpButtonElement = detected.hangUpButton
-            if activeCall != detected.info {
-                activeCall = detected.info
+        let targetApps: [(bundleID: String, label: String)] = [
+            ("com.apple.notificationcenterui", "Phone"),
+            ("com.apple.Phone", "Phone"),
+            ("com.apple.InCallService", "Phone"),
+            ("com.apple.FaceTime", "FaceTime")
+        ]
+
+        for target in targetApps {
+            if let detected = inspectTargetApp(bundleIdentifier: target.bundleID, sourceAppName: target.label) {
+                answerTarget = detected.answerTarget
+                hangUpTarget = detected.hangUpTarget
+                if activeCall != detected.info {
+                    activeCall = detected.info
+                }
+                return
             }
-        } else {
-            clearInMemoryCallState()
         }
+
+        clearInMemoryCallState()
     }
 
     private struct InspectedCall {
         let info: CallInfo
-        let answerButton: AXUIElement?
-        let hangUpButton: AXUIElement?
+        let answerTarget: AXActionTarget?
+        let hangUpTarget: AXActionTarget?
     }
 
     private func inspectTargetApp(bundleIdentifier: String, sourceAppName: String) -> InspectedCall? {
@@ -287,48 +411,55 @@ final class CallMonitorManager: ObservableObject {
         let appElement = AXUIElementCreateApplication(app.processIdentifier)
         AXUIElementSetMessagingTimeout(appElement, Self.axTimeout)
 
-        guard let windows: [AXUIElement] = copyAXAttribute(kAXWindowsAttribute as CFString, from: appElement),
-              !windows.isEmpty else {
-            return nil
+        var roots: [AXUIElement] = copyAXAttribute(kAXWindowsAttribute as CFString, from: appElement) ?? []
+        if let appChildren: [AXUIElement] = copyAXAttribute(kAXChildrenAttribute as CFString, from: appElement) {
+            roots.append(contentsOf: appChildren)
         }
 
-        for window in windows {
-            if let inspected = inspectWindowTree(window, sourceAppName: sourceAppName) {
+        for root in roots {
+            if let inspected = inspectElementTree(root, sourceAppName: sourceAppName) {
                 return inspected
             }
         }
         return nil
     }
 
-    private func inspectWindowTree(_ root: AXUIElement, sourceAppName: String) -> InspectedCall? {
-        var stack: [AXUIElement] = [root]
-        var visited = 0
-        let maxNodes = 160
+    private func inspectElementTree(_ root: AXUIElement, sourceAppName: String) -> InspectedCall? {
+        // Use BFS so shallow notification banners are reached before deep nested subtrees.
+        var queue: [AXUIElement] = [root]
+        var cursor = 0
+        let maxNodes = 600
 
         var texts: [String] = []
-        var answerButton: AXUIElement?
-        var hangUpButton: AXUIElement?
+        var answerTarget: AXActionTarget?
+        var hangUpTarget: AXActionTarget?
 
-        while let element = stack.popLast(), visited < maxNodes {
-            visited += 1
+        while cursor < queue.count && cursor < maxNodes {
+            let element = queue[cursor]
+            cursor += 1
             AXUIElementSetMessagingTimeout(element, Self.axTimeout)
 
             let role: String = copyAXAttribute(kAXRoleAttribute as CFString, from: element) ?? ""
+            let subrole: String = copyAXAttribute(kAXSubroleAttribute as CFString, from: element) ?? ""
             let title: String? = copyAXAttribute(kAXTitleAttribute as CFString, from: element)
             let desc: String? = copyAXAttribute(kAXDescriptionAttribute as CFString, from: element)
             let valueStr: String? = copyAXAttribute(kAXValueAttribute as CFString, from: element)
             let identifier: String? = copyAXAttribute(kAXIdentifierAttribute as CFString, from: element)
 
-            if role == (kAXButtonRole as String) {
+            if role == (kAXButtonRole as String) || role == (kAXMenuItemRole as String) {
                 switch CallMonitorParser.classifyButtonAction(
                     title: title,
                     description: desc,
                     identifier: identifier
                 ) {
                 case .answer:
-                    if answerButton == nil { answerButton = element }
+                    if answerTarget == nil {
+                        answerTarget = AXActionTarget(element: element, action: kAXPressAction as CFString)
+                    }
                 case .hangUp:
-                    if hangUpButton == nil { hangUpButton = element }
+                    if hangUpTarget == nil {
+                        hangUpTarget = AXActionTarget(element: element, action: kAXPressAction as CFString)
+                    }
                 case nil:
                     break
                 }
@@ -340,23 +471,48 @@ final class CallMonitorManager: ObservableObject {
                 }
             }
 
-            if let children: [AXUIElement] = copyAXAttribute(kAXChildrenAttribute as CFString, from: element) {
-                for child in children.reversed() {
-                    stack.append(child)
+            // Modern macOS Notification Center banners also expose custom AXActions directly on the alert/banner node.
+            if subrole.contains("NotificationCenter") || role == (kAXGroupRole as String) {
+                if let actionNames = copyActionNames(from: element) {
+                    for actionName in actionNames {
+                        switch CallMonitorParser.classifyButtonAction(title: actionName, description: nil) {
+                        case .answer:
+                            if answerTarget == nil {
+                                answerTarget = AXActionTarget(element: element, action: actionName as CFString)
+                            }
+                        case .hangUp:
+                            if hangUpTarget == nil {
+                                hangUpTarget = AXActionTarget(element: element, action: actionName as CFString)
+                            }
+                        case nil:
+                            break
+                        }
+                    }
                 }
+            }
+
+            if let children: [AXUIElement] = copyAXAttribute(kAXChildrenAttribute as CFString, from: element) {
+                queue.append(contentsOf: children)
             }
         }
 
         guard let info = CallMonitorParser.parseCallerDetails(
             from: texts,
-            hasAnswerAction: answerButton != nil,
-            hasHangUpAction: hangUpButton != nil,
+            hasAnswerAction: answerTarget != nil,
+            hasHangUpAction: hangUpTarget != nil,
             sourceAppName: sourceAppName
         ) else {
             return nil
         }
 
-        return InspectedCall(info: info, answerButton: answerButton, hangUpButton: hangUpButton)
+        return InspectedCall(info: info, answerTarget: answerTarget, hangUpTarget: hangUpTarget)
+    }
+
+    private func copyActionNames(from element: AXUIElement) -> [String]? {
+        var names: CFArray?
+        let status = AXUIElementCopyActionNames(element, &names)
+        guard status == .success else { return nil }
+        return names as? [String]
     }
 
     private func copyAXAttribute<T>(_ attribute: CFString, from element: AXUIElement) -> T? {

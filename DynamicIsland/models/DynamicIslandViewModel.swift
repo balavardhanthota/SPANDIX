@@ -308,6 +308,11 @@ class DynamicIslandViewModel: NSObject, ObservableObject {
                 let updatedTarget = self.calculateDynamicNotchSize()
                 guard self.notchSize != updatedTarget else { return }
                 self.notchSize = updatedTarget
+                AppDelegate.shared?.ensureWindowSize(
+                    addShadowPadding(to: updatedTarget, isMinimalistic: Defaults[.enableMinimalisticUI]),
+                    animated: false,
+                    force: false
+                )
             }
             .store(in: &cancellables)
 

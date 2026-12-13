@@ -48,6 +48,7 @@ private enum SettingsTabGroup: String, CaseIterable, Identifiable {
 private enum SettingsTab: String, CaseIterable, Identifiable {
     case general
     case liveActivities
+    case calls
     case appearance
     case lockScreen
     case media
@@ -74,7 +75,7 @@ private enum SettingsTab: String, CaseIterable, Identifiable {
     var group: SettingsTabGroup {
         switch self {
         case .general, .appearance:                                          return .core
-        case .media, .liveActivities, .lockScreen, .devices:                 return .mediaAndDisplay
+        case .media, .liveActivities, .calls, .lockScreen, .devices:          return .mediaAndDisplay
         case .hudAndOSD, .battery, .shortcuts:                               return .system
         case .timer, .calendar, .notes:                                      return .productivity
         case .clipboard, .screenAssistant, .colorPicker, .shelf,
@@ -89,6 +90,7 @@ private enum SettingsTab: String, CaseIterable, Identifiable {
         switch self {
         case .general: return String(localized: "General")
         case .liveActivities: return String(localized: "Live Activities")
+        case .calls: return String(localized: "Calls")
         case .appearance: return String(localized: "Appearance")
         case .lockScreen: return String(localized: "Lock Screen")
         case .media: return String(localized: "Media")
@@ -115,6 +117,7 @@ private enum SettingsTab: String, CaseIterable, Identifiable {
         switch self {
         case .general: return "gear"
         case .liveActivities: return "waveform.path.ecg"
+        case .calls: return "phone.fill"
         case .appearance: return "paintpalette"
         case .lockScreen: return "lock.laptopcomputer"
         case .media: return "play.laptopcomputer"
@@ -143,6 +146,7 @@ private enum SettingsTab: String, CaseIterable, Identifiable {
         switch self {
         case .general: return .gray
         case .liveActivities: return .red
+        case .calls: return .green
         case .appearance: return .purple
         case .lockScreen: return .indigo
         case .media: return .pink
@@ -291,7 +295,8 @@ private enum SettingsSearchIndex {
         SettingsSearchEntry(tab: .liveActivities, title: "Enable microphone detection", keywords: ["microphone", "privacy"], highlightID: SettingsTab.liveActivities.highlightID(for: "Enable Microphone Detection")),
         SettingsSearchEntry(tab: .liveActivities, title: "Enable music live activity", keywords: ["music", "now playing"], highlightID: SettingsTab.liveActivities.highlightID(for: "Enable music live activity")),
         SettingsSearchEntry(tab: .liveActivities, title: "Enable reminder live activity", keywords: ["reminder", "live activity"], highlightID: SettingsTab.liveActivities.highlightID(for: "Enable reminder live activity")),
-        SettingsSearchEntry(tab: .liveActivities, title: "Enable local call live activity", keywords: ["call", "phone", "facetime", "incoming", "answer", "hang up"], highlightID: SettingsTab.liveActivities.highlightID(for: "Enable local call live activity")),
+        SettingsSearchEntry(tab: .calls, title: "Enable local call live activity", keywords: ["call", "phone", "facetime", "incoming", "answer", "lift", "hang up", "permission", "local"], highlightID: SettingsTab.calls.highlightID(for: "Enable local call live activity")),
+        SettingsSearchEntry(tab: .calls, title: "Call Notification Accessibility Permission", keywords: ["call", "permission", "accessibility", "local"], highlightID: SettingsTab.calls.highlightID(for: "Call Notification Permission")),
 
         // Battery (Charge)
         SettingsSearchEntry(tab: .battery, title: "Show battery indicator", keywords: ["battery hud", "charge"], highlightID: SettingsTab.battery.highlightID(for: "Show battery indicator")),
@@ -815,6 +820,7 @@ struct SettingsView: View {
             // Media & Display
             .media,
             .liveActivities,
+            .calls,
             .lockScreen,
             .devices,
             // System
@@ -1036,6 +1042,10 @@ struct SettingsView: View {
         case .liveActivities:
             SettingsForm(tab: .liveActivities) {
                 LiveActivitiesSettings()
+            }
+        case .calls:
+            SettingsForm(tab: .calls) {
+                CallSettings()
             }
         case .appearance:
             SettingsForm(tab: .appearance) {
@@ -4912,7 +4922,7 @@ struct LiveActivitiesSettings: View {
             } header: {
                 Text("Call Live Activity (Local Only)")
             } footer: {
-                Text("Shows caller name, mobile number, Lift, and Hang Up controls inside the notch using macOS Accessibility only. Call data stays strictly in temporary memory on your Mac and is never stored or uploaded.")
+                Text("Configure call notification access, local-only guarantees, and preview Lift / Hang Up controls in the Calls tab.")
             }
 
             Section {
@@ -5863,7 +5873,6 @@ struct Appearance: View {
             let activeScreenName = AppDelegate.shared?.primaryActiveViewModel.screen ?? NSScreen.main?.localizedName
             let usesPillOnCurrentDisplay = shouldUseDynamicIslandMode(for: activeScreenName)
             let recommendedMin = currentRecommendedMinimumNotchWidth()
-            let tabCount = enabledStandardTabCount()
             let maxWidth = max(
                 Double(enableMinimalisticUI ? minimalisticMinimumOpenNotchWidth : recommendedMin),
                 min(900, Double(maxAllowedNotchWidth(for: activeScreenName)))
@@ -5901,7 +5910,7 @@ struct Appearance: View {
                 set: { setExpandedHeight($0) }
             )
 
-            let closedRange = Double(80)...400
+            let closedRange = Double(80)...420
             let isClosedWidthEditable = !mainScreenHasPhysicalNotch
                 || customizePhysicalNotchWidth
                 || (externalDisplayStyle == .dynamicIsland && usePillOnNotchedDisplays)
@@ -5932,6 +5941,9 @@ struct Appearance: View {
             let closedWidthBinding = Binding<Double>(
                 get: { min(max(Double(closedNotchWidth), closedRange.lowerBound), closedRange.upperBound) },
                 set: { newValue in
+                    if mainScreenHasPhysicalNotch && !customizePhysicalNotchWidth {
+                        customizePhysicalNotchWidth = true
+                    }
                     let clamped = min(max(newValue, closedRange.lowerBound), closedRange.upperBound)
                     let value = CGFloat(clamped)
                     if closedNotchWidth != value {
@@ -5941,37 +5953,38 @@ struct Appearance: View {
                 }
             )
 
-            let closedHeightRange = Double(16)...54
+            let closedHeightRange = Double(16)...56
             let currentClosedHeight = Double(getClosedNotchSize(screen: activeScreenName).height)
             let isCustomClosedHeight = mainScreenHasPhysicalNotch
                 ? (notchHeightMode == .custom)
                 : (nonNotchHeightMode == .custom)
+            let setClosedHeight: (Double) -> Void = { newValue in
+                let clamped = CGFloat(min(max(newValue, closedHeightRange.lowerBound), closedHeightRange.upperBound))
+                if mainScreenHasPhysicalNotch {
+                    if notchHeightMode != .custom {
+                        notchHeightMode = .custom
+                    }
+                    if notchHeight != clamped {
+                        notchHeight = clamped
+                    }
+                } else {
+                    if nonNotchHeightMode != .custom {
+                        nonNotchHeightMode = .custom
+                    }
+                    if nonNotchHeight != clamped {
+                        nonNotchHeight = clamped
+                    }
+                }
+                NotificationCenter.default.post(name: Notification.Name.notchHeightChanged, object: nil)
+            }
             let closedHeightBinding = Binding<Double>(
                 get: { min(max(currentClosedHeight, closedHeightRange.lowerBound), closedHeightRange.upperBound) },
-                set: { newValue in
-                    let clamped = CGFloat(min(max(newValue, closedHeightRange.lowerBound), closedHeightRange.upperBound))
-                    if mainScreenHasPhysicalNotch {
-                        if notchHeightMode != .custom {
-                            notchHeightMode = .custom
-                        }
-                        if notchHeight != clamped {
-                            notchHeight = clamped
-                        }
-                    } else {
-                        if nonNotchHeightMode != .custom {
-                            nonNotchHeightMode = .custom
-                        }
-                        if nonNotchHeight != clamped {
-                            nonNotchHeight = clamped
-                        }
-                    }
-                    NotificationCenter.default.post(name: Notification.Name.notchHeightChanged, object: nil)
-                }
+                set: { setClosedHeight($0) }
             )
 
             if mainScreenHasPhysicalNotch {
                 Defaults.Toggle(key: .customizePhysicalNotchWidth) {
-                    Text("Customize physical notch width")
+                    Text("Customize physical notch length")
                 }
                 .onChange(of: customizePhysicalNotchWidth) {
                     NotificationCenter.default.post(name: Notification.Name.notchHeightChanged, object: nil)
@@ -5979,46 +5992,182 @@ struct Appearance: View {
                 .settingsHighlight(id: highlightID("Customize physical notch width"))
             }
 
-            HStack(spacing: 10) {
-                Slider(
-                    value: closedWidthBinding,
-                    in: closedRange,
-                    step: 5
-                ) {
-                    HStack {
-                        Text("Closed notch / pill width")
-                        Spacer()
-                        Text("\(Int(closedNotchWidth)) px")
+            // 1. Closed Length (Left <-> Right)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("1. Closed Notch / Pill Length")
+                            .fontWeight(.medium)
+                        Text("Left ↔ Right horizontal span")
+                            .font(.caption2)
                             .foregroundStyle(.secondary)
                     }
+                    Spacer()
+                    Text("\(Int(closedNotchWidth)) px")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
                 }
-                .disabled(!isClosedWidthEditable)
-                .settingsHighlight(id: highlightID("Closed notch / pill width"))
+                HStack(spacing: 8) {
+                    Slider(value: closedWidthBinding, in: closedRange, step: 5)
+                        .disabled(!isClosedWidthEditable)
+                        .settingsHighlight(id: highlightID("Closed notch / pill width"))
+                    Button {
+                        closedWidthBinding.wrappedValue = max(closedRange.lowerBound, Double(closedNotchWidth) - 10)
+                    } label: { Image(systemName: "minus") }
+                    .disabled(!isClosedWidthEditable || Double(closedNotchWidth) <= closedRange.lowerBound + 0.5)
+                    .buttonStyle(.bordered)
+                    Button {
+                        closedWidthBinding.wrappedValue = min(closedRange.upperBound, Double(closedNotchWidth) + 10)
+                    } label: { Image(systemName: "plus") }
+                    .disabled(!isClosedWidthEditable || Double(closedNotchWidth) >= closedRange.upperBound - 0.5)
+                    .buttonStyle(.bordered)
+                    Button("Reset") {
+                        closedNotchWidth = 150
+                        NotificationCenter.default.post(name: Notification.Name.notchHeightChanged, object: nil)
+                    }
+                    .disabled(!isClosedWidthEditable || abs(closedNotchWidth - 150) < 0.5)
+                    .buttonStyle(.bordered)
+                }
+            }
 
-                Button("Reset") {
-                    closedNotchWidth = 150
-                    NotificationCenter.default.post(name: Notification.Name.notchHeightChanged, object: nil)
+            // 2. Closed Width (Top <-> Bottom)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("2. Closed Notch / Pill Width")
+                            .fontWeight(.medium)
+                        Text("Top ↕ Bottom thickness")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Text("\(Int(currentClosedHeight.rounded())) px")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
                 }
-                .disabled(!isClosedWidthEditable || abs(closedNotchWidth - 150) < 0.5)
-                .buttonStyle(.bordered)
+                HStack(spacing: 8) {
+                    Slider(value: closedHeightBinding, in: closedHeightRange, step: 1)
+                        .settingsHighlight(id: highlightID("Closed notch / pill height"))
+                    Button {
+                        setClosedHeight(currentClosedHeight - 2)
+                    } label: { Image(systemName: "minus") }
+                    .disabled(currentClosedHeight <= closedHeightRange.lowerBound + 0.5)
+                    .buttonStyle(.bordered)
+                    Button {
+                        setClosedHeight(currentClosedHeight + 2)
+                    } label: { Image(systemName: "plus") }
+                    .disabled(currentClosedHeight >= closedHeightRange.upperBound - 0.5)
+                    .buttonStyle(.bordered)
+                    Button("Reset") {
+                        if mainScreenHasPhysicalNotch {
+                            notchHeightMode = .matchRealNotchSize
+                            notchHeight = 38
+                        } else {
+                            nonNotchHeightMode = .matchMenuBar
+                            nonNotchHeight = 24
+                        }
+                        NotificationCenter.default.post(name: Notification.Name.notchHeightChanged, object: nil)
+                    }
+                    .disabled(!isCustomClosedHeight)
+                    .buttonStyle(.bordered)
+                }
+            }
+
+            // 3. Opened Length (Left <-> Right)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("3. Opened Notch / Pill Length")
+                            .fontWeight(.medium)
+                        Text("Left ↔ Right expanded span")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Text("\(Int(effectiveOpenWidth.rounded())) px")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+                HStack(spacing: 8) {
+                    Slider(value: widthBinding, in: dynamicRange, step: 10)
+                        .settingsHighlight(id: highlightID("Expanded notch width"))
+                    Button {
+                        setExpandedWidth(max(dynamicRange.lowerBound, widthBinding.wrappedValue - 20))
+                        openClosedNotchesForPreview()
+                    } label: { Image(systemName: "minus") }
+                    .help("Shorten opened length by 20 px")
+                    .disabled(widthBinding.wrappedValue <= dynamicRange.lowerBound + 0.5)
+                    .buttonStyle(.bordered)
+                    Button {
+                        setExpandedWidth(min(dynamicRange.upperBound, widthBinding.wrappedValue + 20))
+                        openClosedNotchesForPreview()
+                    } label: { Image(systemName: "plus") }
+                    .help("Extend opened length by 20 px")
+                    .disabled(widthBinding.wrappedValue >= dynamicRange.upperBound - 0.5)
+                    .buttonStyle(.bordered)
+                    Button("Reset") {
+                        if enableMinimalisticUI {
+                            minimalisticOpenNotchWidth = 0
+                        } else {
+                            openNotchWidth = recommendedMin
+                        }
+                    }
+                    .disabled(enableMinimalisticUI ? (minimalisticOpenNotchWidth <= 0) : (abs(openNotchWidth - resetTargetWidth) < 0.5))
+                    .buttonStyle(.bordered)
+                }
+            }
+
+            // 4. Opened Width (Top <-> Bottom)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("4. Opened Notch / Pill Width")
+                            .fontWeight(.medium)
+                        Text("Top ↕ Bottom expanded height")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Text("\(Int(effectiveOpenHeight.rounded())) px")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+                HStack(spacing: 8) {
+                    Slider(value: openHeightBinding, in: openHeightRange, step: 10)
+                        .settingsHighlight(id: highlightID("Expanded notch length"))
+                    Button {
+                        setExpandedHeight(max(openHeightRange.lowerBound, openHeightBinding.wrappedValue - 20))
+                        openClosedNotchesForPreview()
+                    } label: { Image(systemName: "minus") }
+                    .help("Decrease opened vertical height by 20 px")
+                    .disabled(openHeightBinding.wrappedValue <= openHeightRange.lowerBound + 0.5)
+                    .buttonStyle(.bordered)
+                    Button {
+                        setExpandedHeight(min(openHeightRange.upperBound, openHeightBinding.wrappedValue + 20))
+                        openClosedNotchesForPreview()
+                    } label: { Image(systemName: "plus") }
+                    .help("Increase opened vertical height by 20 px")
+                    .disabled(openHeightBinding.wrappedValue >= openHeightRange.upperBound - 0.5)
+                    .buttonStyle(.bordered)
+                    Button("Reset") {
+                        if enableMinimalisticUI {
+                            minimalisticOpenNotchHeight = 0
+                        } else {
+                            openNotchHeight = 200
+                        }
+                    }
+                    .disabled(enableMinimalisticUI ? (minimalisticOpenNotchHeight <= 0) : (abs(openNotchHeight - 200) < 0.5))
+                    .buttonStyle(.bordered)
+                }
             }
 
             HStack(spacing: 10) {
-                Slider(
-                    value: closedHeightBinding,
-                    in: closedHeightRange,
-                    step: 1
-                ) {
-                    HStack {
-                        Text("Closed notch / pill length")
-                        Spacer()
-                        Text("\(Int(currentClosedHeight.rounded())) px")
-                            .foregroundStyle(.secondary)
-                    }
+                if let activeVM = AppDelegate.shared?.primaryActiveViewModel {
+                    NotchPreviewToggleButton(vm: activeVM)
                 }
-                .settingsHighlight(id: highlightID("Closed notch / pill height"))
-
-                Button("Reset") {
+                Spacer()
+                Button("Reset All Sizes") {
+                    closedNotchWidth = 150
                     if mainScreenHasPhysicalNotch {
                         notchHeightMode = .matchRealNotchSize
                         notchHeight = 38
@@ -6026,119 +6175,15 @@ struct Appearance: View {
                         nonNotchHeightMode = .matchMenuBar
                         nonNotchHeight = 24
                     }
-                    NotificationCenter.default.post(name: Notification.Name.notchHeightChanged, object: nil)
-                }
-                .disabled(!isCustomClosedHeight)
-                .buttonStyle(.bordered)
-            }
-
-            if !isClosedWidthEditable {
-                Text("Turn on “Customize physical notch width” above to adjust closed notch width on a notched display.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            Slider(
-                value: widthBinding,
-                in: dynamicRange,
-                step: 10
-            ) {
-                HStack {
-                    Text("Expanded notch width")
-                    Spacer()
-                    Text("\(Int(effectiveOpenWidth.rounded())) px")
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .settingsHighlight(id: highlightID("Expanded notch width"))
-
-            HStack(spacing: 8) {
-                Text(enableMinimalisticUI
-                    ? "Minimalistic layout · default \(Int(minimalisticDefaultWidth)) px"
-                    : "\(tabCount) tab\(tabCount == 1 ? "" : "s") enabled · min \(Int(recommendedMin)) px")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Button {
-                    let current = widthBinding.wrappedValue
-                    setExpandedWidth(max(dynamicRange.lowerBound, current - 20))
-                    openClosedNotchesForPreview()
-                } label: {
-                    Image(systemName: "minus")
-                }
-                .help("Narrow expanded notch width by 20 px")
-                .disabled(widthBinding.wrappedValue <= dynamicRange.lowerBound + 0.5)
-                .buttonStyle(.bordered)
-
-                Button {
-                    let current = widthBinding.wrappedValue
-                    setExpandedWidth(min(dynamicRange.upperBound, current + 20))
-                    openClosedNotchesForPreview()
-                } label: {
-                    Image(systemName: "plus")
-                }
-                .help("Expand notch width by 20 px")
-                .disabled(widthBinding.wrappedValue >= dynamicRange.upperBound - 0.5)
-                .buttonStyle(.bordered)
-
-                if let activeVM = AppDelegate.shared?.primaryActiveViewModel {
-                    NotchPreviewToggleButton(vm: activeVM)
-                }
-
-                Button("Reset Width") {
                     if enableMinimalisticUI {
                         minimalisticOpenNotchWidth = 0
-                    } else {
-                        openNotchWidth = recommendedMin
-                    }
-                }
-                .disabled(enableMinimalisticUI ? (minimalisticOpenNotchWidth <= 0) : (abs(openNotchWidth - resetTargetWidth) < 0.5))
-                .buttonStyle(.bordered)
-            }
-
-            HStack(spacing: 10) {
-                Slider(
-                    value: openHeightBinding,
-                    in: openHeightRange,
-                    step: 10
-                ) {
-                    HStack {
-                        Text("Expanded notch length")
-                        Spacer()
-                        Text("\(Int(effectiveOpenHeight.rounded())) px")
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .settingsHighlight(id: highlightID("Expanded notch length"))
-
-                Button {
-                    setExpandedHeight(max(openHeightRange.lowerBound, openHeightBinding.wrappedValue - 20))
-                    openClosedNotchesForPreview()
-                } label: {
-                    Image(systemName: "minus")
-                }
-                .help("Shorten expanded notch length by 20 px")
-                .disabled(openHeightBinding.wrappedValue <= openHeightRange.lowerBound + 0.5)
-                .buttonStyle(.bordered)
-
-                Button {
-                    setExpandedHeight(min(openHeightRange.upperBound, openHeightBinding.wrappedValue + 20))
-                    openClosedNotchesForPreview()
-                } label: {
-                    Image(systemName: "plus")
-                }
-                .help("Extend expanded notch length by 20 px")
-                .disabled(openHeightBinding.wrappedValue >= openHeightRange.upperBound - 0.5)
-                .buttonStyle(.bordered)
-
-                Button("Reset") {
-                    if enableMinimalisticUI {
                         minimalisticOpenNotchHeight = 0
                     } else {
+                        openNotchWidth = recommendedMin
                         openNotchHeight = 200
                     }
+                    NotificationCenter.default.post(name: Notification.Name.notchHeightChanged, object: nil)
                 }
-                .disabled(enableMinimalisticUI ? (minimalisticOpenNotchHeight <= 0) : (abs(openNotchHeight - 200) < 0.5))
                 .buttonStyle(.bordered)
             }
         } header: {
@@ -6147,9 +6192,7 @@ struct Appearance: View {
                 customBadge(text: "Beta")
             }
         } footer: {
-            Text(enableMinimalisticUI
-                ? String(localized: "Adjusts the expanded width for Minimalistic mode as well as Dynamic Island pill layouts.")
-                : String(localized: "Recommended minimum width adjusts automatically based on the number of enabled tabs."))
+            Text("Length adjusts left ↔ right span; Width adjusts top ↕ bottom depth for both closed and opened notch or pill states.")
         }
         .onAppear {
             enforceMinimumNotchWidth()
@@ -6182,6 +6225,109 @@ private struct NotchPreviewToggleButton: View {
             }
         }
         .buttonStyle(.bordered)
+    }
+}
+
+private struct CallSettings: View {
+    @Default(.enableCallLiveActivity) private var enableCallLiveActivity
+    @ObservedObject private var callManager = CallMonitorManager.shared
+
+    private func highlightID(_ title: String) -> String {
+        SettingsTab.calls.highlightID(for: title)
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                Defaults.Toggle(key: .enableCallLiveActivity) {
+                    Text("Enable local call live activity")
+                }
+                .settingsHighlight(id: highlightID("Enable local call live activity"))
+            } header: {
+                Text("Incoming & Active Calls")
+            } footer: {
+                Text("Displays caller name, mobile number, Lift (Answer), and Hang Up buttons directly in the notch and Dynamic Island pill.")
+            }
+
+            Section {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Call Notification & Control Access")
+                            .fontWeight(.medium)
+                        Text(callManager.hasAccessibilityPermission
+                            ? String(localized: "Accessibility permission granted for local FaceTime, Phone, and Notification Center banners.")
+                            : String(localized: "Required to read local call notifications and press Lift / Hang Up."))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Text(callManager.hasAccessibilityPermission ? "Granted" : "Required")
+                        .font(.caption.weight(.semibold))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background((callManager.hasAccessibilityPermission ? Color.green : Color.orange).opacity(0.18))
+                        .foregroundStyle(callManager.hasAccessibilityPermission ? .green : .orange)
+                        .clipShape(Capsule())
+                }
+                .settingsHighlight(id: highlightID("Call Notification Permission"))
+
+                HStack(spacing: 10) {
+                    Button(callManager.hasAccessibilityPermission ? "Re-check Access" : "Grant Call Access") {
+                        callManager.requestAccessibilityPermission()
+                    }
+                    .buttonStyle(.borderedProminent)
+
+                    if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+                        Link("Open Privacy Settings", destination: url)
+                            .buttonStyle(.bordered)
+                    }
+                }
+            } header: {
+                Text("Permission Request")
+            }
+
+            Section {
+                HStack(spacing: 10) {
+                    if callManager.activeCall?.isPreview == true {
+                        Button("Hide Call Preview") {
+                            callManager.dismissPreview()
+                        }
+                        .buttonStyle(.borderedProminent)
+                    } else {
+                        Button("Preview Call Banner (6s)") {
+                            callManager.triggerTestPreview()
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(!enableCallLiveActivity)
+                    }
+                }
+            } header: {
+                Text("Live Preview")
+            } footer: {
+                Text("Pre-checks the Lift and Hang Up call card inside your notch or pill using a temporary local sample.")
+            }
+
+            Section {
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: "lock.shield.fill")
+                        .foregroundStyle(.green)
+                        .font(.title3)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("100% Local Processing Only")
+                            .fontWeight(.semibold)
+                        Text("Call names, phone numbers, and call state stay strictly in temporary RAM on your Mac. Nothing is logged, saved to disk, or sent over the network.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.vertical, 4)
+            } header: {
+                Text("Privacy")
+            }
+        }
+        .onAppear {
+            callManager.refreshAccessibilityStatus()
+        }
     }
 }
 
