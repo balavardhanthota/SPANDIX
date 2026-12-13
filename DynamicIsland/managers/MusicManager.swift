@@ -2071,32 +2071,25 @@ class MusicManager: ObservableObject {
     }
 
     private func fetchLyricsFromAPI(artist: String, title: String, album: String) async throws -> LyricsResolution {
-        guard !artist.isEmpty, !title.isEmpty else { return LyricsResolution() }
+        guard !title.isEmpty else { return LyricsResolution() }
 
-        // Normalize input and percent-encode
         let cleanArtist = artist.folding(options: .diacriticInsensitive, locale: .current)
         let cleanTitle = title.folding(options: .diacriticInsensitive, locale: .current)
         let cleanAlbum = album.folding(options: .diacriticInsensitive, locale: .current)
-        guard let encodedArtist = cleanArtist.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
-              let encodedTitle = cleanTitle.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) else {
+        guard let encodedTitle = cleanTitle.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) else {
             return LyricsResolution()
         }
 
-        // Use LRCLIB search endpoint which returns an array JSON with `plainLyrics` and/or `syncedLyrics`.
-        let urlString = "https://lrclib.net/api/search?track_name=\(encodedTitle)&artist_name=\(encodedArtist)"
-        guard let url = URL(string: urlString) else { return LyricsResolution() }
+        let duration = await MainActor.run { self.songDuration }
 
-        let (data, response) = try await URLSession.shared.data(from: url)
-        if let http = response as? HTTPURLResponse, http.statusCode == 200 {
-            // Metadata updates assign duration after preparing lyrics. Read it
-            // after the request, before trusting a whole-track instrumental flag.
-            let duration = await MainActor.run { self.songDuration }
-            // Try parse as array JSON (preferred)
-            if let jsonArray = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]],
+        if !cleanArtist.isEmpty,
+           let encodedArtist = cleanArtist.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
+           let artistScopedURL = URL(string: "https://lrclib.net/api/search?track_name=\(encodedTitle)&artist_name=\(encodedArtist)") {
+            let (data, response) = try await URLSession.shared.data(from: artistScopedURL)
+            if let http = response as? HTTPURLResponse, http.statusCode == 200,
+               let jsonArray = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]],
                let bestMatch = bestLyricsMatch(in: jsonArray, artist: cleanArtist, title: cleanTitle, album: cleanAlbum, duration: duration) {
                 let resolution = LyricsResolution.lrclib(bestMatch)
-                // Text-only instrumental placeholders need the same recording
-                // identity check as structured provider flags.
                 if resolution.availability == .instrumental,
                    !LyricsSearchResults.isReliableInstrumentalMatch(bestMatch, title: cleanTitle, duration: duration) {
                     return LyricsResolution()
@@ -2104,7 +2097,38 @@ class MusicManager: ObservableObject {
                 return resolution
             }
         }
-        // A search response with no matching recording is not a plain lyric body.
+
+        // Fallback when media comes from browsers/YouTube where `artistName` is a channel
+        // rather than the recording artist: require title overlap + tight duration match.
+        guard cleanTitle.count >= 4,
+              duration.isFinite, duration > 10,
+              let titleOnlyURL = URL(string: "https://lrclib.net/api/search?track_name=\(encodedTitle)") else {
+            return LyricsResolution()
+        }
+
+        let (fallbackData, fallbackResponse) = try await URLSession.shared.data(from: titleOnlyURL)
+        if let http = fallbackResponse as? HTTPURLResponse, http.statusCode == 200,
+           let jsonArray = try? JSONSerialization.jsonObject(with: fallbackData) as? [[String: Any]] {
+            let normalizedQuery = LyricsSearchResults.normalizedForMatching(cleanTitle)
+            let matched = jsonArray.first { candidate in
+                let candidateTitle = (candidate["trackName"] as? String) ?? ""
+                let normalizedCandidate = LyricsSearchResults.normalizedForMatching(candidateTitle)
+                guard !normalizedCandidate.isEmpty,
+                      (normalizedCandidate == normalizedQuery
+                        || normalizedCandidate.contains(normalizedQuery)
+                        || normalizedQuery.contains(normalizedCandidate)),
+                      !LyricsSearchResults.carriesUnrequestedVersion(normalizedCandidate, requested: normalizedQuery),
+                      let candidateDuration = candidate["duration"] as? Double,
+                      abs(candidateDuration - duration) <= 3.0 else {
+                    return false
+                }
+                return LyricsSearchResults.carriesSyncedLyrics(candidate)
+            }
+            if let matched {
+                return LyricsResolution.lrclib(matched)
+            }
+        }
+
         return LyricsResolution()
     }
 
@@ -2135,11 +2159,13 @@ class MusicManager: ObservableObject {
     private func normalizedLyricsTitle(_ value: String) -> String {
         var normalized = normalizedLyricsRequestComponent(value)
         let cleanupPatterns = [
+            "\\s*\\|.*$",
             "\\s*\\((feat\\.?|ft\\.?|featuring)[^\\)]*\\)",
             "\\s*\\[(feat\\.?|ft\\.?|featuring)[^\\]]*\\]",
             "\\s*-\\s*(feat\\.?|ft\\.?|featuring)\\s+.*$",
-            "\\s*\\((remaster(ed)?|live|mono|stereo)[^\\)]*\\)$",
-            "\\s*\\[(remaster(ed)?|live|mono|stereo)[^\\]]*\\]$"
+            "\\s*\\((remaster(ed)?|live|mono|stereo|official\\s*(music\\s*)?(video|audio)|lyric(al)?(\\s*video)?|full\\s*song|4k|hd)[^\\)]*\\)",
+            "\\s*\\[(remaster(ed)?|live|mono|stereo|official\\s*(music\\s*)?(video|audio)|lyric(al)?(\\s*video)?|full\\s*song|4k|hd)[^\\]]*\\]",
+            "\\s*-\\s*(official\\s*(music\\s*)?(video|audio)|full\\s*song|lyric(al)?\\s*(video)?)\\s*$"
         ]
 
         for pattern in cleanupPatterns {

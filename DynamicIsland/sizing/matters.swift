@@ -111,7 +111,8 @@ var openNotchSize: CGSize {
     let minWidth = currentRecommendedMinimumNotchWidth()
     let maxWidth = maxAllowedNotchWidth()
     let width = min(max(storedWidth, minWidth, homeContentRequiredNotchWidth()), maxWidth)
-    return .init(width: width, height: 200)
+    let height = min(max(Defaults[.openNotchHeight], 160), 420)
+    return .init(width: width, height: height)
 }
 
 /// Maximum notch width based on the current screen's point width.
@@ -215,7 +216,7 @@ func enforceMinimumNotchWidth() {
         Defaults[.openNotchWidth] = width
     }
 }
-private let minimalisticBaseOpenNotchSize: CGSize = .init(width: 420, height: 180)
+private let minimalisticBaseOpenNotchSize: CGSize = .init(width: 420, height: 194)
 // 10pt top padding + 40pt lyrics content; keep in sync with MinimalisticMusicPlayerView.calculateDynamicHeight
 private let minimalisticLyricsExtraHeight: CGFloat = 50
 let minimalisticTimerCountdownTopPadding: CGFloat = 12
@@ -231,9 +232,14 @@ let notchShadowPaddingStandard: CGFloat = 18
 let notchShadowPaddingMinimalistic: CGFloat = 12
 
 let minimalisticMinimumOpenNotchWidth: CGFloat = 300
+let minimalisticMinimumOpenNotchHeight: CGFloat = 140
 
 func minimalisticDefaultOpenNotchWidth(isDynamicIslandMode: Bool) -> CGFloat {
     isDynamicIslandMode ? 340 : minimalisticBaseOpenNotchSize.width
+}
+
+func minimalisticDefaultOpenNotchHeight(isDynamicIslandMode: Bool) -> CGFloat {
+    isDynamicIslandMode ? 158 : minimalisticBaseOpenNotchSize.height
 }
 
 @MainActor
@@ -247,7 +253,13 @@ func minimalisticOpenNotchSize(isDynamicIslandMode: Bool) -> CGSize {
         : min(defaultWidth, maxWidth)
 
     if isDynamicIslandMode {
-        size.height = 144 // Exact height of the minimalistic music player view
+        size.height = 158
+    }
+
+    let storedHeight = Defaults[.minimalisticOpenNotchHeight]
+    if storedHeight > 0 {
+        size.height = min(max(storedHeight, minimalisticMinimumOpenNotchHeight), 380)
+        return size
     }
 
     if Defaults[.enableLyrics] && !MusicManager.shared.isAdvertisement {

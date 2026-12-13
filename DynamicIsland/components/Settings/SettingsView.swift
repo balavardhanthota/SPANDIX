@@ -291,6 +291,7 @@ private enum SettingsSearchIndex {
         SettingsSearchEntry(tab: .liveActivities, title: "Enable microphone detection", keywords: ["microphone", "privacy"], highlightID: SettingsTab.liveActivities.highlightID(for: "Enable Microphone Detection")),
         SettingsSearchEntry(tab: .liveActivities, title: "Enable music live activity", keywords: ["music", "now playing"], highlightID: SettingsTab.liveActivities.highlightID(for: "Enable music live activity")),
         SettingsSearchEntry(tab: .liveActivities, title: "Enable reminder live activity", keywords: ["reminder", "live activity"], highlightID: SettingsTab.liveActivities.highlightID(for: "Enable reminder live activity")),
+        SettingsSearchEntry(tab: .liveActivities, title: "Enable local call live activity", keywords: ["call", "phone", "facetime", "incoming", "answer", "hang up"], highlightID: SettingsTab.liveActivities.highlightID(for: "Enable local call live activity")),
 
         // Battery (Charge)
         SettingsSearchEntry(tab: .battery, title: "Show battery indicator", keywords: ["battery hud", "charge"], highlightID: SettingsTab.battery.highlightID(for: "Show battery indicator")),
@@ -414,6 +415,7 @@ private enum SettingsSearchIndex {
         SettingsSearchEntry(tab: .appearance, title: "Corner radius scaling", keywords: ["corner radius", "shape"], highlightID: SettingsTab.appearance.highlightID(for: "Corner radius scaling")),
         SettingsSearchEntry(tab: .appearance, title: "Use simpler close animation", keywords: ["close animation", "notch"], highlightID: SettingsTab.appearance.highlightID(for: "Use simpler close animation")),
         SettingsSearchEntry(tab: .appearance, title: "Notch Width", keywords: ["expanded notch", "width", "resize"], highlightID: SettingsTab.appearance.highlightID(for: "Expanded notch width")),
+        SettingsSearchEntry(tab: .appearance, title: "Expanded notch length", keywords: ["expanded notch", "length", "height", "resize"], highlightID: SettingsTab.appearance.highlightID(for: "Expanded notch length")),
         SettingsSearchEntry(tab: .appearance, title: "Closed notch / pill height", keywords: ["closed notch", "length", "height", "size", "tall", "down"], highlightID: SettingsTab.appearance.highlightID(for: "Closed notch / pill height")),
         SettingsSearchEntry(tab: .appearance, title: "Enable colored spectrograms", keywords: ["spectrogram", "audio"], highlightID: SettingsTab.appearance.highlightID(for: "Enable colored spectrograms")),
         SettingsSearchEntry(tab: .appearance, title: "Enable blur effect behind album art", keywords: ["blur", "album art"], highlightID: SettingsTab.appearance.highlightID(for: "Enable blur effect behind album art")),
@@ -4903,6 +4905,17 @@ struct LiveActivitiesSettings: View {
             }
 
             Section {
+                Defaults.Toggle(key: .enableCallLiveActivity) {
+                    Text("Enable local call live activity")
+                }
+                .settingsHighlight(id: highlightID("Enable local call live activity"))
+            } header: {
+                Text("Call Live Activity (Local Only)")
+            } footer: {
+                Text("Shows caller name, mobile number, Lift, and Hang Up controls inside the notch using macOS Accessibility only. Call data stays strictly in temporary memory on your Mac and is never stored or uploaded.")
+            }
+
+            Section {
                 Defaults.Toggle(key: .enableScreenRecordingDetection) {
                     Text("Enable screen recording detection")
                 }
@@ -5121,7 +5134,9 @@ struct Appearance: View {
     @Default(.customAppIcons) private var customAppIcons
     @Default(.selectedAppIconID) private var selectedAppIconID
     @Default(.openNotchWidth) var openNotchWidth
+    @Default(.openNotchHeight) var openNotchHeight
     @Default(.minimalisticOpenNotchWidth) var minimalisticOpenNotchWidth
+    @Default(.minimalisticOpenNotchHeight) var minimalisticOpenNotchHeight
     @Default(.closedNotchWidth) var closedNotchWidth
     @Default(.customizePhysicalNotchWidth) var customizePhysicalNotchWidth
     @Default(.notchHeight) var notchHeight
@@ -5863,6 +5878,29 @@ struct Appearance: View {
                 : Double(openNotchWidth)
             let resetTargetWidth = enableMinimalisticUI ? minimalisticDefaultWidth : Double(recommendedMin)
 
+            let openHeightRange = enableMinimalisticUI ? (Double(minimalisticMinimumOpenNotchHeight)...380) : (160.0...420.0)
+            let minimalisticDefaultHeight = Double(minimalisticDefaultOpenNotchHeight(isDynamicIslandMode: usesPillOnCurrentDisplay))
+            let effectiveOpenHeight = enableMinimalisticUI
+                ? (minimalisticOpenNotchHeight > 0 ? Double(minimalisticOpenNotchHeight) : minimalisticDefaultHeight)
+                : Double(openNotchHeight)
+
+            let setExpandedHeight: (Double) -> Void = { newValue in
+                let clamped = min(max(newValue, openHeightRange.lowerBound), openHeightRange.upperBound)
+                let value = CGFloat(clamped)
+                if enableMinimalisticUI {
+                    if minimalisticOpenNotchHeight != value {
+                        minimalisticOpenNotchHeight = value
+                    }
+                } else if openNotchHeight != value {
+                    openNotchHeight = value
+                }
+            }
+
+            let openHeightBinding = Binding<Double>(
+                get: { min(max(effectiveOpenHeight, openHeightRange.lowerBound), openHeightRange.upperBound) },
+                set: { setExpandedHeight($0) }
+            )
+
             let closedRange = Double(80)...400
             let isClosedWidthEditable = !mainScreenHasPhysicalNotch
                 || customizePhysicalNotchWidth
@@ -6057,9 +6095,55 @@ struct Appearance: View {
                 .disabled(enableMinimalisticUI ? (minimalisticOpenNotchWidth <= 0) : (abs(openNotchWidth - resetTargetWidth) < 0.5))
                 .buttonStyle(.bordered)
             }
+
+            HStack(spacing: 10) {
+                Slider(
+                    value: openHeightBinding,
+                    in: openHeightRange,
+                    step: 10
+                ) {
+                    HStack {
+                        Text("Expanded notch length")
+                        Spacer()
+                        Text("\(Int(effectiveOpenHeight.rounded())) px")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .settingsHighlight(id: highlightID("Expanded notch length"))
+
+                Button {
+                    setExpandedHeight(max(openHeightRange.lowerBound, openHeightBinding.wrappedValue - 20))
+                    openClosedNotchesForPreview()
+                } label: {
+                    Image(systemName: "minus")
+                }
+                .help("Shorten expanded notch length by 20 px")
+                .disabled(openHeightBinding.wrappedValue <= openHeightRange.lowerBound + 0.5)
+                .buttonStyle(.bordered)
+
+                Button {
+                    setExpandedHeight(min(openHeightRange.upperBound, openHeightBinding.wrappedValue + 20))
+                    openClosedNotchesForPreview()
+                } label: {
+                    Image(systemName: "plus")
+                }
+                .help("Extend expanded notch length by 20 px")
+                .disabled(openHeightBinding.wrappedValue >= openHeightRange.upperBound - 0.5)
+                .buttonStyle(.bordered)
+
+                Button("Reset") {
+                    if enableMinimalisticUI {
+                        minimalisticOpenNotchHeight = 0
+                    } else {
+                        openNotchHeight = 200
+                    }
+                }
+                .disabled(enableMinimalisticUI ? (minimalisticOpenNotchHeight <= 0) : (abs(openNotchHeight - 200) < 0.5))
+                .buttonStyle(.bordered)
+            }
         } header: {
             HStack {
-                Text("Notch width")
+                Text("Notch & Pill size")
                 customBadge(text: "Beta")
             }
         } footer: {

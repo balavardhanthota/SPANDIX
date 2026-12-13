@@ -57,6 +57,7 @@ struct ContentView: View {
     @ObservedObject var lockScreenManager = LockScreenManager.shared
     @ObservedObject private var networkConnectivityManager = NetworkConnectivityManager.shared
     @ObservedObject private var menuBarLayout = MenuBarLayout.shared
+    @ObservedObject private var callManager = CallMonitorManager.shared
     /// Width of the closed-notch content, measured so its left edge can be
     /// compared against the frontmost app's menus. Only the *size* is read --
     /// the offset that follows does not change it, so there is no feedback.
@@ -109,7 +110,10 @@ struct ContentView: View {
     @Default(.dynamicIslandPillStyle) var dynamicIslandPillStyle
     @Default(.dynamicIslandTopMargin) var dynamicIslandTopMargin
     @Default(.openNotchWidth) var openNotchWidth
+    @Default(.openNotchHeight) var openNotchHeight
     @Default(.minimalisticOpenNotchWidth) var minimalisticOpenNotchWidth
+    @Default(.minimalisticOpenNotchHeight) var minimalisticOpenNotchHeight
+    @Default(.enableCallLiveActivity) var enableCallLiveActivity
     @Default(.closedNotchWidth) var closedNotchWidth
     @Default(.customizePhysicalNotchWidth) var customizePhysicalNotchWidth
     @Default(.cornerRadiusScaling) var cornerRadiusScaling
@@ -784,6 +788,9 @@ struct ContentView: View {
                 maxWidth: (vm.notchState == .open && !isConnectivityHUDVisible)
                     ? max(0, dynamicNotchSize.width - notchHorizontalPadding * 2)
                     : nil,
+                minHeight: (vm.notchState == .open && !isConnectivityHUDVisible)
+                    ? max(0, dynamicNotchSize.height - 12)
+                    : nil,
                 alignment: .top
             )
             // Connectivity HUD metrics already describe the complete surface.
@@ -826,6 +833,7 @@ struct ContentView: View {
                     .animation(hoverAnimation, value: isHovering)
                     .animation(notchStateAnimation, value: vm.notchState)
                     .animation(.smooth(duration: 0.22), value: dynamicNotchSize.width)
+                    .animation(.smooth(duration: 0.22), value: dynamicNotchSize.height)
                     .animation(.smooth, value: gestureProgress)
                     .transition(.blurReplace.animation(reduceMotion ? .easeOut(duration: 0.15) : .interactiveSpring(dampingFraction: 1.2).speed(speed)))
             }
@@ -838,6 +846,7 @@ struct ContentView: View {
                     .animation(hoverAnimation, value: isHovering)
                     .animation(notchAnimation, value: vm.notchState)
                     .animation(.smooth(duration: 0.22), value: dynamicNotchSize.width)
+                    .animation(.smooth(duration: 0.22), value: dynamicNotchSize.height)
                     .animation(.smooth, value: gestureProgress)
             }
             .conditionalModifier(interactionsEnabled) { view in
@@ -1357,7 +1366,17 @@ struct ContentView: View {
                           && coordinator.sneakPeek.value < 0
                           && AirPodsListeningMode.fromHUDSymbol(coordinator.sneakPeek.icon) != nil
 
-                      if currentScreenExpansionType == .battery
+                      if vm.notchState == .closed && enableCallLiveActivity, let activeCall = callManager.activeCall, !vm.hideOnClosed, !lockScreenManager.isLocked {
+                          CallClosedLiveActivityView(
+                              call: activeCall,
+                              closedNotchWidth: vm.closedNotchSize.width,
+                              closedHeight: vm.effectiveClosedNotchHeight,
+                              isHovering: isHovering,
+                              onAnswer: { callManager.answerCall() },
+                              onHangUp: { callManager.hangUpCall() }
+                          )
+                          .transition(.opacity.animation(.smooth(duration: 0.2)))
+                      } else if currentScreenExpansionType == .battery
                             && isBatteryHUDVisibleOnCurrentScreen
                             && vm.notchState == .closed
                             && Defaults[.showPowerStatusNotifications]
@@ -1542,6 +1561,14 @@ struct ContentView: View {
               
               ZStack {
                   if vm.notchState == .open {
+                      if enableCallLiveActivity, let activeCall = callManager.activeCall {
+                          CallExpandedBannerView(
+                              call: activeCall,
+                              onAnswer: { callManager.answerCall() },
+                              onHangUp: { callManager.hangUpCall() }
+                          )
+                          .padding(.bottom, 6)
+                      }
                       HStack(spacing: 0) {
                           // The tab rail, when the tab bar is set to the leading
                           // edge rather than the header.
@@ -1664,8 +1691,8 @@ struct ContentView: View {
         let outerHeight = closedHeight + (isHovering ? 8 : 0)
         let notchContentHeight = isHovering ? max(0, closedHeight) : max(0, closedHeight - 12)
         let wingBaseWidth = max(0, notchContentHeight + gestureProgress / 2)
-        let artworkHeight = max(0, closedHeight - 12)
-        let artworkSize = min(artworkHeight, wingBaseWidth)
+        let artworkHeight = max(18, closedHeight - 6)
+        let artworkSize = min(artworkHeight, wingBaseWidth + 6)
         let rawCenterBaseWidth = vm.closedNotchSize.width + (isHovering ? 8 : 0)
         let centerBaseWidth = max(rawCenterBaseWidth, 96)
         let inlineSneakPeekActive = (
@@ -1725,8 +1752,8 @@ struct ContentView: View {
                     .background(
                         Image(nsImage: musicManager.albumArt)
                             .resizable()
-                            .aspectRatio(contentMode: .fit)
-                            .clipShape(RoundedRectangle(cornerRadius: musicManager.albumArt.size.width/musicManager.albumArt.size.height > 1.0 ? MusicPlayerImageSizes.cornerRadiusInset.closed/3.0 : MusicPlayerImageSizes.cornerRadiusInset.closed))
+                            .aspectRatio(contentMode: .fill)
+                            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                     )
                     .clipped()
                     .matchedGeometryEffect(id: "albumArt", in: albumArtNamespace)

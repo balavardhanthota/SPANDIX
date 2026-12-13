@@ -1104,7 +1104,9 @@ extension Defaults.Keys {
     static let nonNotchHeight = Key<CGFloat>("nonNotchHeight", default: 32)
     static let notchHeight = Key<CGFloat>("notchHeight", default: 32)
     static let openNotchWidth = Key<CGFloat>("openNotchWidth", default: 640)
+    static let openNotchHeight = Key<CGFloat>("openNotchHeight", default: 200)
     static let minimalisticOpenNotchWidth = Key<CGFloat>("minimalisticOpenNotchWidth", default: 0)
+    static let minimalisticOpenNotchHeight = Key<CGFloat>("minimalisticOpenNotchHeight", default: 0)
     static let closedNotchWidth = Key<CGFloat>("closedNotchWidth", default: 150)
     static let customizePhysicalNotchWidth = Key<Bool>("customizePhysicalNotchWidth", default: false)
         //static let openLastTabByDefault = Key<Bool>("openLastTabByDefault", default: false)
@@ -1606,6 +1608,7 @@ extension Defaults.Keys {
     
     // MARK: Screen Recording Detection Feature
     static let enableScreenRecordingDetection = Key<Bool>("enableScreenRecordingDetection", default: true)
+    static let enableCallLiveActivity = Key<Bool>("enableCallLiveActivity", default: true)
     static let showRecordingIndicator = Key<Bool>("showRecordingIndicator", default: true)
     static let recordingHoverStyle = Key<RecordingHoverStyle>("recordingHoverStyle", default: .default)
     static let recordingControlMode = Key<RecordingControlMode>("recordingControlMode", default: .withStopButton)
@@ -1634,6 +1637,7 @@ extension Defaults.Keys {
     static let capsLockIndicatorTintMode = Key<CapsLockIndicatorTintMode>("capsLockIndicatorTintMode", default: .white)
     static let didMigrateCapsLockTintMode = Key<Bool>("didMigrateCapsLockTintMode", default: false)
     static let didMigrateClipboardShortcutToV = Key<Bool>("didMigrateClipboardShortcutToV", default: false)
+    static let didMigrateLegacyPanelClipboardToNotchTab = Key<Bool>("didMigrateLegacyPanelClipboardToNotchTab", default: false)
     static let showCapsLockLabel = Key<Bool>("showCapsLockLabel", default: false)
     
     // MARK: ImageService
@@ -1727,6 +1731,16 @@ extension Defaults.Keys {
         }
 
         Defaults[.didMigrateClipboardShortcutToV] = true
+    }
+
+    static func migrateClipboardDisplayModeToNotchTab() {
+        guard Defaults[.didMigrateLegacyPanelClipboardToNotchTab] == false else { return }
+
+        if Defaults[.clipboardDisplayMode] == .panel {
+            Defaults[.clipboardDisplayMode] = .notchTab
+        }
+
+        Defaults[.didMigrateLegacyPanelClipboardToNotchTab] = true
     }
 
     static func migrateCapsLockTintMode() {

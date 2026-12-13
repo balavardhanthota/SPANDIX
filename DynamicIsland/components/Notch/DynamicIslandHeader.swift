@@ -448,9 +448,11 @@ private extension DynamicIslandHeader {
         return Button(action: {
             if ClipboardProviderManager.handleClipboardTrigger() { return }
 
-            if enableMinimalisticUI && clipboardDisplayMode == .separateTab {
+            if enableMinimalisticUI {
                 AppDelegate.shared?.cancelPendingNotchAutoClose()
-                coordinator.currentView = (coordinator.currentView == .clipboard) ? .home : .clipboard
+                withAnimation(.smooth(duration: 0.2)) {
+                    coordinator.currentView = (coordinator.currentView == .clipboard) ? .home : .clipboard
+                }
                 return
             }
 
@@ -463,7 +465,9 @@ private extension DynamicIslandHeader {
                 coordinator.currentView = .notes
             case .notchTab:
                 AppDelegate.shared?.cancelPendingNotchAutoClose()
-                coordinator.currentView = (coordinator.currentView == .clipboard) ? .home : .clipboard
+                withAnimation(.smooth(duration: 0.2)) {
+                    coordinator.currentView = (coordinator.currentView == .clipboard) ? .home : .clipboard
+                }
             }
         }) {
             Capsule()
@@ -475,8 +479,10 @@ private extension DynamicIslandHeader {
                         color: isShowingInNotch ? .accentColor : .white
                     )
                 }
+                .contentShape(Circle())
         }
         .buttonStyle(PlainButtonStyle())
+        .contentShape(Circle())
         .help("Clipboard")
         .accessibilityLabel("Open Clipboard History")
         .popover(isPresented: $showClipboardPopover, arrowEdge: .bottom) {

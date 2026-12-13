@@ -76,28 +76,23 @@ struct MinimalisticMusicPlayerView: View {
         } else {
             VStack(spacing: 0) {
                 if showMinimalisticBatteryIndicator || shouldUseDynamicIslandMode(for: vm.screen) {
-                    // ── Battery ON / DI mode: original flat layout (unchanged) ──
+                    // ── Battery ON / DI mode: crisp larger artwork header ──
                     GeometryReader { headerGeo in
-                        let albumArtWidth: CGFloat = 50
-                        let spacing: CGFloat = 10
-                        // The right-side time label in the progress bar below is 42pt wide,
-                        // trailing-aligned, so its center sits 21pt from the right edge.
-                        // We use the same 42pt block for the visualizer so the candles
-                        // are perfectly centred above the "-00:00" text.
+                        let albumArtWidth: CGFloat = 64
+                        let spacing: CGFloat = 12
                         let vizBlockWidth: CGFloat = useMusicVisualizer ? 42 : 0
                         let visualizerBarWidth: CGFloat = useMusicVisualizer ? 24 : 0
-                        // Leave an extra 8pt gap between the title text and the visualizer.
                         let textWidth = max(0, headerGeo.size.width - albumArtWidth - spacing - (useMusicVisualizer ? (vizBlockWidth + spacing) : 0))
                         HStack(alignment: .center, spacing: spacing) {
                             MinimalisticAlbumArtView(vm: vm, albumArtNamespace: albumArtNamespace)
                                 .frame(width: albumArtWidth, height: albumArtWidth)
 
-                            VStack(alignment: .leading, spacing: 1) {
+                            VStack(alignment: .leading, spacing: 2) {
                                 if !musicManager.songTitle.isEmpty {
                                     MusicTitleMarqueeView(
                                         text: musicManager.songTitle,
                                         isExplicit: musicManager.isCurrentTrackExplicit,
-                                        font: .system(size: 12, weight: .semibold),
+                                        font: .system(size: 13, weight: .semibold),
                                         nsFont: .subheadline,
                                         textColor: .white,
                                         frameWidth: textWidth,
@@ -106,7 +101,7 @@ struct MinimalisticMusicPlayerView: View {
                                 }
 
                                 Text(musicManager.artistName)
-                                    .font(.system(size: 10, weight: .regular))
+                                    .font(.system(size: 11, weight: .regular))
                                     .foregroundColor(Defaults[.playerColorTinting] ? Color(nsColor: musicManager.avgColor).ensureMinimumBrightness(factor: 0.6) : .gray)
                                     .lineLimit(1)
 
@@ -114,8 +109,6 @@ struct MinimalisticMusicPlayerView: View {
                             .frame(width: textWidth, alignment: .leading)
 
                             if useMusicVisualizer {
-                                // 48-pt block matches the trailing time-label width so the
-                                // candle centre lines up with the centre of "-00:00".
                                 ZStack {
                                     visualizer
                                         .frame(width: visualizerBarWidth)
@@ -124,7 +117,7 @@ struct MinimalisticMusicPlayerView: View {
                             }
                         }
                     }
-                    .frame(height: 50)
+                    .frame(height: 64)
                 } else if notchHuggingFits {
                     // ── Battery OFF (notch mode): U-shaped notch-hugging layout ──
                     notchHuggingHeader
@@ -298,7 +291,7 @@ struct MinimalisticMusicPlayerView: View {
         shouldUseDynamicIslandMode(for: vm.screen) ? -4 : 12
     }
 
-    private static let notchHuggingAlbumArtSize: CGFloat = 50
+    private static let notchHuggingAlbumArtSize: CGFloat = 60
     /// Clearance between the artwork and the camera housing.
     private static let notchHuggingCameraGap: CGFloat = 6
 
@@ -330,8 +323,7 @@ struct MinimalisticMusicPlayerView: View {
         let isDynamicIsland = shouldUseDynamicIslandMode(for: vm.screen)
 
         if !batteryOffNotchMode {
-            // ── Battery ON / DI: use the exact original height formula ──
-            var height: CGFloat = 50 // header
+            var height: CGFloat = 64 // header
             height += 6 + 4          // progress bar top padding + bar
             height += 54 + 2         // controls + top padding
 
@@ -347,7 +339,8 @@ struct MinimalisticMusicPlayerView: View {
 
             height += isDynamicIsland ? 14 : 15 // top padding
             height += isDynamicIsland ? 14 : ReminderLiveActivityManager.baselineMinimalisticBottomPadding
-            return height
+            let customHeight = Defaults[.minimalisticOpenNotchHeight]
+            return customHeight > 0 ? max(height, min(max(customHeight, minimalisticMinimumOpenNotchHeight), 380)) : height
         }
 
         // ── Battery OFF (notch mode) ──
@@ -569,7 +562,15 @@ struct MinimalisticMusicPlayerView: View {
     }
 
     private var lyricsView: some View {
-        let line = musicManager.currentLyrics.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedCurrent = musicManager.currentLyrics.trimmingCharacters(in: .whitespacesAndNewlines)
+        let plainFallback: String = {
+            guard trimmedCurrent.isEmpty,
+                  musicManager.lyricsAvailability == LyricsAvailability.untimed else { return "" }
+            return musicManager.syncedLyrics
+                .map { $0.text.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .first { !$0.isEmpty } ?? ""
+        }()
+        let line = trimmedCurrent.isEmpty ? plainFallback : trimmedCurrent
         let transition: AnyTransition = .asymmetric(
             insertion: .move(edge: .bottom).combined(with: .opacity),
             removal: .move(edge: .top).combined(with: .opacity)
@@ -1394,18 +1395,15 @@ struct MinimalisticAlbumArtView: View {
         Button {
             musicManager.openMusicApp()
         } label: {
-                Color.clear
-                    .aspectRatio(1, contentMode: .fit)
-                    .background(
-                        DynamicIslandArtworkSourceView(
-                            cornerRadius: albumArtCornerRadius,
-                            contentMode: .fit
-                        )
-                    )
-                    .clipped()
-                    .matchedGeometryEffect(id: "albumArt", in: albumArtNamespace)
-                    .albumArtFlip(angle: musicManager.flipAngle)
-                    .parallax3D()
+            DynamicIslandArtworkSourceView(
+                cornerRadius: 10,
+                contentMode: .fill
+            )
+            .aspectRatio(1, contentMode: .fill)
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .matchedGeometryEffect(id: "albumArt", in: albumArtNamespace)
+            .albumArtFlip(angle: musicManager.flipAngle)
+            .parallax3D()
         }
         .buttonStyle(PlainButtonStyle())
         .opacity(musicManager.isPlaying ? 1 : 0.4)

@@ -785,6 +785,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         Defaults.Keys.migrateThirdPartyDDCIntegration()
         Defaults.Keys.migrateAIProviderKeysToKeychain()
         Defaults.Keys.migrateClipboardShortcutToV()
+        Defaults.Keys.migrateClipboardDisplayModeToNotchTab()
+
+        _ = CallMonitorManager.shared
+        if Defaults[.enableClipboardManager], ClipboardProviderManager.usesBuiltInClipboard, !ClipboardManager.shared.isMonitoring {
+            ClipboardManager.shared.startMonitoring()
+        }
 
         Defaults.publisher(.enableThirdPartyDDCIntegration, options: [])
             .receive(on: DispatchQueue.main)
@@ -963,7 +969,15 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             self?.debouncedUpdateWindowSize()
         }.store(in: &cancellables)
 
+        Defaults.publisher(.openNotchHeight, options: []).sink { [weak self] _ in
+            self?.debouncedUpdateWindowSize()
+        }.store(in: &cancellables)
+
         Defaults.publisher(.minimalisticOpenNotchWidth, options: []).sink { [weak self] _ in
+            self?.debouncedUpdateWindowSize()
+        }.store(in: &cancellables)
+
+        Defaults.publisher(.minimalisticOpenNotchHeight, options: []).sink { [weak self] _ in
             self?.debouncedUpdateWindowSize()
         }.store(in: &cancellables)
 

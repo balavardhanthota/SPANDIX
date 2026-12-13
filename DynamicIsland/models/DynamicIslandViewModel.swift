@@ -334,7 +334,9 @@ class DynamicIslandViewModel: NSObject, ObservableObject {
 
         Publishers.MergeMany(
             Defaults.publisher(.openNotchWidth, options: []).map { _ in () }.eraseToAnyPublisher(),
-            Defaults.publisher(.minimalisticOpenNotchWidth, options: []).map { _ in () }.eraseToAnyPublisher()
+            Defaults.publisher(.openNotchHeight, options: []).map { _ in () }.eraseToAnyPublisher(),
+            Defaults.publisher(.minimalisticOpenNotchWidth, options: []).map { _ in () }.eraseToAnyPublisher(),
+            Defaults.publisher(.minimalisticOpenNotchHeight, options: []).map { _ in () }.eraseToAnyPublisher()
         )
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in

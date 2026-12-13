@@ -45,6 +45,10 @@ Sensitive secrets are stored in the macOS Keychain rather than `UserDefaults`:
 - Preferences, feature toggles, non-secret configuration, Clipboard history (if persistence is enabled), Color Picker history, and local Notes live in `UserDefaults` (`com.balavardhanthota.spandix` / `.dev`) and `~/Library/Application Support/SPANDIX/` or `SPANDIXExtensions/`.
 - `SettingsPorter` explicitly denylists API keys, tokens, cookies, credentials, clipboard history, and notes from exported JSON settings backups.
 
+### Local Call Live Activity (`CallMonitorManager`)
+- When enabled (`enableCallLiveActivity`) and Accessibility permission is granted (`AXIsProcessTrusted`), SPANDIX inspects local Notification Center / FaceTime UI elements strictly in volatile RAM to display incoming/active caller name, phone number, and Lift/Hang Up actions in the notch.
+- Caller names, phone numbers, and call state are never logged, never saved to `UserDefaults` or disk, and never transmitted over any network; all references clear immediately from memory when the call ends.
+
 ---
 
 ## 4. Security Posture, Entitlements & Known Relaxations

@@ -146,4 +146,21 @@ final class NotchSizingTests: XCTestCase {
         Defaults[.nonNotchHeight] = 28
         XCTAssertEqual(getClosedNotchSize().height, 28)
     }
+
+    @MainActor
+    func testExpandedHeightCustomization() {
+        let originalOpenHeight = Defaults[.openNotchHeight]
+        let originalMiniHeight = Defaults[.minimalisticOpenNotchHeight]
+        defer {
+            Defaults[.openNotchHeight] = originalOpenHeight
+            Defaults[.minimalisticOpenNotchHeight] = originalMiniHeight
+        }
+
+        Defaults[.openNotchHeight] = 280
+        XCTAssertEqual(openNotchSize.height, 280)
+
+        Defaults[.minimalisticOpenNotchHeight] = 260
+        XCTAssertEqual(minimalisticOpenNotchSize(isDynamicIslandMode: false).height, 260)
+        XCTAssertEqual(minimalisticOpenNotchSize(isDynamicIslandMode: true).height, 260)
+    }
 }
