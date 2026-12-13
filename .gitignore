@@ -1,0 +1,105 @@
+# Xcode
+build/
+DerivedData/
+*.pbxuser
+!default.pbxuser
+*.mode1v3
+!default.mode1v3
+*.mode2v3
+!default.mode2v3
+*.perspectivev3
+!default.perspectivev3
+xcuserdata/
+*.xcuserdata
+*.xcuserdatad
+*.xcuserdatad/
+*.xcodeproj/xcuserdata
+*.xcodeproj/project.xcuserdata
+*.xcscmblueprint
+*.xccheckout
+*.xcplayground
+*.xcsettings
+*.xcodeproj/xcshareddata/WorkspaceSettings.xcsettings
+*.xcuserstate
+*.moved-aside
+
+# Build artifacts & archives
+*.app
+*.ipa
+*.xcarchive
+*.dSYM
+*.dSYM.zip
+*.dmg
+*.profraw
+
+# Swift Package Manager (keep Package.resolved tracked)
+.build/
+.swiftpm/
+
+# CocoaPods & Carthage
+Pods/
+Podfile.lock
+Carthage/Build/
+
+# Playgrounds & Xcode Server
+timeline.xctimeline
+playground.xcworkspace
+integration.json
+
+# Fastlane
+fastlane/report.xml
+fastlane/Preview.html
+fastlane/screenshots
+fastlane/test_output
+
+# Editor, OS & temporary files
+.DS_Store
+*.DS_Store
+*.swp
+*.swo
+*.tmp
+*.log
+.vscode/
+.idea/
+.xcede/
+.xcrc
+buildServer.json
+/temp/
+
+# Signing keys & local secrets (never commit)
+*.p12
+*.p8
+*.pem
+*.mobileprovision
+sparkle_ed.key
+
+# Local scratch & upstream reference exclusions
+.github/instructions/
+rough_note.md
+Solid
+SettingsView.swift.md
+logic.md
+TheBoringWorker-HUD
+segmentedhud.swift.ref
+gemini-apireference.md
+ScreenshotApp-main
+/stats/
+boring.notch
+referenceimages
+PrivateWorks
+comparison_report.json
+TemporaryAssets/
+/References/
+/builds/
+/appdmg.json
+MoveToSky.xcodeproj
+/MoveToSky/
+mew-notch/
+borrowing/
+
+# Ignore stray scripts/python files outside tracked tests & scripts
+*.py
+!tests/*.py
+*.sh
+!tests/*.sh
+!scripts/*.sh

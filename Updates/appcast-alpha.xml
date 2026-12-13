@@ -1,0 +1,10 @@
+<?xml version="1.0" standalone="yes"?>
+<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
+    <channel>
+        <title>SPANDIX</title>
+        <link>https://github.com/balavardhanthota/SPANDIX</link>
+        <description>SPANDIX Alpha Release Feed</description>
+        <language>en</language>
+        <!-- Alpha builds will be auto-populated by .github/workflows/release.yml. -->
+    </channel>
+</rss>

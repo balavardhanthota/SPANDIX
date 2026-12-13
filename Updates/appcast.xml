@@ -1,0 +1,10 @@
+<?xml version="1.0" standalone="yes"?>
+<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
+    <channel>
+        <title>SPANDIX</title>
+        <link>https://github.com/balavardhanthota/SPANDIX</link>
+        <description>SPANDIX Stable Release Feed</description>
+        <language>en</language>
+        <!-- Stable SPANDIX releases will be added here by .github/workflows/release.yml once Sparkle EdDSA keys and Apple signing credentials are configured. -->
+    </channel>
+</rss>

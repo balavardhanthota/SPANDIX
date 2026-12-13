@@ -1,0 +1,24 @@
+SPANDIX - NOTICE
+
+SPANDIX ("Your Mac. More Alive.") is an independent derivative work based on
+Atoll (DynamicIsland), which itself is derived from the boring.notch project.
+
+- SPANDIX modifications and additions:
+  Copyright (C) 2026 SPANDIX Contributors
+- Atoll (DynamicIsland):
+  Copyright (C) 2024-2026 Atoll Contributors
+- boring.notch:
+  Copyright (C) TheBoredTeam / boring.notch Contributors
+
+SPANDIX, Atoll, and boring.notch are licensed under the GNU General Public
+License v3.0 (GPL-3.0). See the LICENSE file for the full license text.
+
+Third-party bundled components and assets retain their original licenses:
+- MediaRemoteAdapter.framework & mediaremote-adapter.pl:
+  Copyright (c) 2025 Jonas van den Berg — BSD 3-Clause License.
+- FingerprintScan.json:
+  "Fingerprint Scan" animation by Eddy Gann via LottieFiles — Lottie Simple License:
+  https://lottiefiles.com/free-animation/fingerprint-scan-VQf6EWRtkS
+  https://lottiefiles.com/page/license
+
+See THIRD_PARTY_LICENSES and docs/LICENSING.md for the complete inventory.

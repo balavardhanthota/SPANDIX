@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="SPANDIX logo">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1D222E"/>
+      <stop offset="100%" stop-color="#0E1118"/>
+    </linearGradient>
+    <linearGradient id="pulse" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#4F8BFF"/>
+      <stop offset="100%" stop-color="#6366F1"/>
+    </linearGradient>
+    <linearGradient id="pillar" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#CBD5E1"/>
+    </linearGradient>
+  </defs>
+  <rect x="32" y="32" width="448" height="448" rx="102" fill="url(#bg)" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="2"/>
+  <path d="M180 32 H332 V54 A16 16 0 0 1 316 70 H196 A16 16 0 0 1 180 54 Z" fill="#07090D" fill-opacity="0.92"/>
+  <path d="M142 186 A138 138 0 0 0 142 342" fill="none" stroke="#F5F7FA" stroke-opacity="0.36" stroke-width="15" stroke-linecap="round"/>
+  <path d="M370 186 A138 138 0 0 1 370 342" fill="none" stroke="#F5F7FA" stroke-opacity="0.36" stroke-width="15" stroke-linecap="round"/>
+  <rect x="179" y="199" width="32" height="130" rx="16" fill="url(#pillar)"/>
+  <rect x="301" y="199" width="32" height="130" rx="16" fill="url(#pillar)"/>
+  <rect x="235" y="166" width="42" height="196" rx="21" fill="url(#pulse)"/>
+  <circle cx="256" cy="218" r="9.5" fill="#FFFFFF" fill-opacity="0.92"/>
+</svg>

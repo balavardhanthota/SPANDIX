@@ -1,0 +1,104 @@
+SPANDIX - Third-Party Licenses & Attribution
+
+This document catalogs third-party dependencies, embedded binaries, scripts,
+media assets, and brand marks present in the SPANDIX repository.
+
+================================================================================
+1. EMBEDDED FRAMEWORKS, BINARIES & SCRIPTS
+================================================================================
+
+- MediaRemoteAdapter.framework & mediaremote-adapter/mediaremote-adapter.pl
+  Copyright (c) 2025 Jonas van den Berg
+  License: BSD 3-Clause License
+  Usage: macOS Now Playing stream and remote playback command bridge.
+
+- Contents/Helpers/NowPlayingTestClient
+  Companion test/helper executable shipped with MediaRemoteAdapter integration.
+
+================================================================================
+2. SWIFT PACKAGE MANAGER (SPM) DEPENDENCIES
+================================================================================
+
+Declared in DynamicIsland.xcodeproj/project.pbxproj:
+
+1. Sparkle (https://github.com/sparkle-project/Sparkle)
+   License: MIT License (with portions BSD/public domain)
+   Usage: Signed macOS software updates & Sparkle XPC downloader/installer.
+
+2. Defaults (https://github.com/sindresorhus/Defaults)
+   License: MIT License
+   Usage: Type-safe UserDefaults persistence.
+
+3. KeyboardShortcuts (https://github.com/sindresorhus/KeyboardShortcuts)
+   License: MIT License
+   Usage: Global user-configurable keyboard shortcuts.
+
+4. LaunchAtLogin-Modern (https://github.com/sindresorhus/LaunchAtLogin-Modern)
+   License: MIT License
+   Usage: SMAppService-backed launch-at-login toggle.
+
+5. SwiftTerm (https://github.com/migueldeicaza/SwiftTerm)
+   License: MIT License
+   Usage: Embedded VT100/xterm terminal emulator tab and pop-out panel.
+
+6. SkyLightWindow (https://github.com/Lakr233/SkyLightWindow)
+   License: MIT License
+   Usage: Lock screen overlay window presentation.
+
+7. LottieUI (https://github.com/jasudev/LottieUI.git)
+   License: MIT License (wraps Lottie)
+   Usage: Rendering Lottie JSON animations.
+
+8. Pow (https://github.com/EmergeTools/Pow)
+   License: MIT License
+   Usage: SwiftUI visual transition/effect primitives.
+
+9. swiftui-introspect (https://github.com/siteline/swiftui-introspect)
+   License: MIT License
+   Usage: AppKit NSWindow/NSView introspection helpers.
+
+10. swift-collections (https://github.com/apple/swift-collections.git)
+    License: Apache License 2.0
+    Usage: Ordered/deque data structures.
+
+11. open-meteo (https://github.com/open-meteo/open-meteo)
+    License: MIT / AGPL-3.0 / Open-Meteo SDK terms (verify resolved package manifest)
+    Usage: Weather data SDK/models.
+
+12. MacroVisionKit (https://github.com/TheBoredTeam/MacroVisionKit)
+    License: GPL-3.0 / upstream TheBoredTeam license
+    Usage: Media/notch helper framework from boring.notch ecosystem.
+
+13. AtollExtensionKit (https://github.com/Ebullioscopic/AtollExtensionKit)
+    License: MIT / GPL-3.0 (check upstream repository LICENSE upon SPM resolution)
+    Usage: XPC protocol and descriptor types for third-party notch extensions.
+
+================================================================================
+3. BUNDLED ANIMATIONS, AUDIO & BRAND ASSETS
+================================================================================
+
+- LottieAnimations/FingerprintScan.json
+  "Fingerprint Scan" by Eddy Gann (LottieFiles)
+  License: Lottie Simple License (https://lottiefiles.com/page/license)
+
+- LottieAnimations/Dog waiting.json
+- LottieAnimations/Moody Dog.json
+- LottieAnimations/Orange Cat Peeping.json
+- LottieAnimations/Reindeer.json
+- LottieAnimations/Lock.json
+  Inherited from upstream Atoll / boring.notch repository. Verify original
+  LottieFiles/creator terms before commercial or standalone asset redistribution;
+  see docs/LICENSING.md.
+
+- DynamicIsland/BluetoothHUDAnimations/*.mov
+  (airpods.mov, airpodsGen3.mov, airpodsGen4.mov, airpodsMax.mov,
+   airpodsPro.mov, airpodsPro3.mov, beatssolo.mov, beatsstudio.mov)
+- DynamicIsland/timer.mp3, DynamicIsland/unlock.mp3
+  Inherited from upstream Atoll repository. See COPYRIGHT_ASSETS and
+  docs/LICENSING.md regarding proprietary hardware imagery/sounds.
+
+- Third-Party Service Logos in DynamicIsland/Assets.xcassets/:
+  AmazonMusicLogo, CiderLogo, TidalLogo, YouTubeMusicLogo, LocalSend,
+  Github, LinkedIn, chrome
+  Used strictly as visual identifiers for supported integrations; trademarks and
+  artwork remain property of their respective owners.
