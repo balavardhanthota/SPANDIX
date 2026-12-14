@@ -337,7 +337,7 @@ struct DynamicIslandHeader: View {
                     }
                 }
 
-                if vm.notchState == .open && enableMinimalisticUI && Defaults[.enableClipboardManager] && showClipboardIcon {
+                if vm.notchState == .open && enableMinimalisticUI && Defaults[.enableClipboardManager] {
                     clipboardHeaderButton
                 }
 

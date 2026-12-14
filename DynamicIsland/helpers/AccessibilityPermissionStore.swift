@@ -64,15 +64,25 @@ final class AccessibilityPermissionStore: ObservableObject {
     }
 
     /// Shows the system Accessibility prompt for a feature that starts on its own, at most once
-    /// per build. If System Settings already lists Atoll but its entry no longer matches this
-    /// build's signature, macOS reports it as untrusted and would otherwise prompt on every launch.
-    /// Buttons in Settings still prompt every time they are used.
+    /// per build binary fingerprint. Including the executable timestamp + size ensures rebuilt
+    /// local/ad-hoc app updates are detected when TCC invalidates a previous CDHash.
+    nonisolated static func currentBuildPromptToken() -> String {
+        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "0"
+        guard let executableURL = Bundle.main.executableURL,
+              let attrs = try? FileManager.default.attributesOfItem(atPath: executableURL.path) else {
+            return build
+        }
+        let mtime = (attrs[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
+        let size = (attrs[.size] as? NSNumber)?.int64Value ?? 0
+        return "\(build)-\(Int64(mtime))-\(size)"
+    }
+
     nonisolated static func requestAutomaticPromptIfNeeded() {
 #if canImport(ApplicationServices)
         guard !AppRuntimeEnvironment.isUITesting, !AXIsProcessTrusted() else { return }
-        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""
-        guard Defaults[.didAutoPromptAccessibilityForBuild] != build else { return }
-        Defaults[.didAutoPromptAccessibilityForBuild] = build
+        let token = currentBuildPromptToken()
+        guard Defaults[.didAutoPromptAccessibilityForBuild] != token else { return }
+        Defaults[.didAutoPromptAccessibilityForBuild] = token
         let promptKey = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
         _ = AXIsProcessTrustedWithOptions([promptKey: true] as CFDictionary)
 #endif
@@ -89,6 +99,26 @@ final class AccessibilityPermissionStore: ObservableObject {
         _ = AXIsProcessTrustedWithOptions(options)
 #endif
         beginPollingForStatusChanges()
+    }
+
+    /// Resets any stale TCC Accessibility grant (common when overwriting an ad-hoc build)
+    /// and immediately triggers a fresh system Accessibility prompt.
+    func resetStaleGrantAndPrompt() {
+        let bundleID = Bundle.main.bundleIdentifier ?? "com.balavardhanthota.spandix"
+        Task.detached(priority: .userInitiated) {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/tccutil")
+            process.arguments = ["reset", "Accessibility", bundleID]
+            process.standardOutput = FileHandle.nullDevice
+            process.standardError = FileHandle.nullDevice
+            try? process.run()
+            process.waitUntilExit()
+
+            await MainActor.run {
+                AccessibilityPermissionStore.shared.refreshStatus()
+                AccessibilityPermissionStore.shared.requestAuthorizationPrompt()
+            }
+        }
     }
 
     func openSystemSettings() {
@@ -119,7 +149,9 @@ final class AccessibilityPermissionStore: ObservableObject {
     private func updateAuthorizationStatus(to newValue: Bool) {
         guard newValue != isAuthorized else { return }
         isAuthorized = newValue
-        if !newValue {
+        if newValue {
+            _ = MediaKeyInterceptor.shared.retryTapInstallationNow()
+        } else {
             beginPollingForStatusChanges()
         }
     }

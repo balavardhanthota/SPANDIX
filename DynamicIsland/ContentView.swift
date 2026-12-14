@@ -27,6 +27,7 @@ import Foundation
 import KeyboardShortcuts
 import SwiftUI
 import SwiftUIIntrospect
+import UniformTypeIdentifiers
 import AtollExtensionKit
 #if canImport(AppKit)
 import AppKit
@@ -170,21 +171,32 @@ struct ContentView: View {
             && coordinator.sneakPeek.type == .bluetoothAudio
             && coordinator.sneakPeek.value < 0
             && AirPodsListeningMode.fromHUDSymbol(coordinator.sneakPeek.icon) != nil
+        let isInlineControlHUDSneakActive = vm.notchState == .closed
+            && isSneakPeekVisibleOnCurrentScreen
+            && (Defaults[.inlineHUD] || airPodsListeningModeSneakActive)
+            && coordinator.sneakPeek.type != .music
+            && coordinator.sneakPeek.type != .battery
+            && coordinator.sneakPeek.type != .timer
+            && coordinator.sneakPeek.type != .reminder
+            && !coordinator.sneakPeek.type.isExtensionPayload
         let inlineSneakPeekActive = vm.notchState == .closed
             && (
                 coordinator.expandingView.show
                     && (coordinator.expandingView.type == .music || coordinator.expandingView.type == .timer)
                     && Defaults[.sneakPeekStyles] == .inline
-                || airPodsListeningModeSneakActive
+                || isInlineControlHUDSneakActive
             )
             && Defaults[.enableSneakPeek]
         if inlineSneakPeekActive {
-            let inlineWidth: CGFloat = airPodsListeningModeSneakActive
-                ? InlineHUD.airPodsListeningModeWidth(
+            let inlineWidth: CGFloat = isInlineControlHUDSneakActive
+                ? InlineHUD.requiredContainerWidth(
+                    for: coordinator.sneakPeek.type,
+                    value: coordinator.sneakPeek.value,
+                    icon: coordinator.sneakPeek.icon,
                     closedNotchWidth: vm.closedNotchSize.width,
                     gestureProgress: gestureProgress,
                     minimalistic: Defaults[.enableMinimalisticUI]
-                ) + notchHorizontalPadding * 2
+                ) + notchHorizontalPadding * 2 + 12
                 : 460
             return CGSize(width: max(baseSize.width, inlineWidth), height: baseSize.height)
         }
@@ -711,6 +723,14 @@ struct ContentView: View {
         if isDynamicIslandMode {
             return AnyShape(currentPillShape)
         }
+        if vm.notchState == .closed && isSneakPeekVisibleOnCurrentScreen && Defaults[.inlineHUD] {
+            return AnyShape(
+                NotchShape(
+                    topCornerRadius: max(activeCornerRadiusInsets.closed.top, 8),
+                    bottomCornerRadius: max(activeCornerRadiusInsets.closed.bottom, 18)
+                )
+            )
+        }
         return AnyShape(currentNotchShape)
     }
 
@@ -989,6 +1009,23 @@ struct ContentView: View {
             // content offscreen on every frame the content changed, which held
             // open/close animations to 60 Hz on a 120 Hz display.
             .background { notchSilhouette }
+            .overlay {
+                if vm.notchState == .closed && vm.dragDetectorTargeting && Defaults[.enableMinimalisticUI] && !lockScreenManager.isLocked {
+                    RoundedRectangle(cornerRadius: isIslandMode ? 18 : 14, style: .continuous)
+                        .fill(Color.black.opacity(0.72))
+                        .overlay(
+                            HStack(spacing: 6) {
+                                Image(systemName: "airdrop")
+                                    .font(.system(size: 12, weight: .semibold))
+                                Text("Drop to AirDrop")
+                                    .font(.system(size: 11.5, weight: .semibold))
+                            }
+                            .foregroundStyle(.white)
+                        )
+                        .clipShape(resolvedClipShape)
+                        .allowsHitTesting(false)
+                }
+            }
             // Extra horizontal inset for Dynamic Island mode so the shadow
             // is not clipped by the outer frame constraint
             .padding(.horizontal, isIslandMode ? dynamicIslandShadowInset : 0)
@@ -2607,11 +2644,18 @@ struct ContentView: View {
     var dragDetector: some View {
         if lockScreenManager.isLocked {
             EmptyView()
-        } else if Defaults[.dynamicShelf] && !Defaults[.enableMinimalisticUI] {
+        } else if Defaults[.enableMinimalisticUI] {
             Color.clear
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .contentShape(Rectangle())
-                .onDrop(of: [.data], isTargeted: $vm.dragDetectorTargeting) { _ in true }
+                .onDrop(of: [.fileURL, .url, .utf8PlainText, .plainText, .data, .image], isTargeted: $vm.dragDetectorTargeting) { providers in
+                    handleClosedPillDirectAirDrop(providers: providers)
+                }
+        } else if Defaults[.dynamicShelf] {
+            Color.clear
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(Rectangle())
+                .onDrop(of: [.fileURL, .url, .utf8PlainText, .plainText, .data, .image], isTargeted: $vm.dragDetectorTargeting) { _ in true }
                 .onChange(of: vm.anyDropZoneTargeting) { _, isTargeted in
                     if isTargeted, vm.notchState == .closed {
                         openNotch(target: .shelf)
@@ -2629,6 +2673,44 @@ struct ContentView: View {
                 }
         } else {
             EmptyView()
+        }
+    }
+
+    private func handleClosedPillDirectAirDrop(providers: [NSItemProvider]) -> Bool {
+        guard !providers.isEmpty else { return false }
+        vm.dropEvent = true
+        Task { @MainActor in
+            var droppedURLs: [URL] = []
+            for provider in providers {
+                if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier),
+                   let url = await Self.loadDroppedFileURL(from: provider) {
+                    droppedURLs.append(url)
+                }
+            }
+            if !droppedURLs.isEmpty {
+                AirDrop(files: droppedURLs).begin()
+            } else {
+                ShelfStateViewModel.shared.load(providers)
+            }
+            vm.dragDetectorTargeting = false
+            vm.dropEvent = false
+        }
+        return true
+    }
+
+    private static func loadDroppedFileURL(from provider: NSItemProvider) async -> URL? {
+        await withCheckedContinuation { continuation in
+            provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { item, _ in
+                if let url = item as? URL {
+                    continuation.resume(returning: url)
+                } else if let data = item as? Data,
+                          let string = String(data: data, encoding: .utf8),
+                          let url = URL(string: string) {
+                    continuation.resume(returning: url)
+                } else {
+                    continuation.resume(returning: nil)
+                }
+            }
         }
     }
 

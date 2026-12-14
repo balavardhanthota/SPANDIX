@@ -153,6 +153,7 @@ final class MediaKeyInterceptor {
     private var retryTimer: Timer?
     private var retryStartDate: Date?
     private var retryAttempts = 0
+    private var lifecycleObserversInstalled = false
 #if canImport(ApplicationServices)
     private var didRequestAccessibilityPrompt = false
 #endif
@@ -176,6 +177,7 @@ final class MediaKeyInterceptor {
     /// restarts the observer and so retries the tap by accident (#601).
     @discardableResult
     func start() -> Bool {
+        installLifecycleObserversIfNeeded()
         guard eventTap == nil else {
             updateTapState()
             return true
@@ -190,6 +192,42 @@ final class MediaKeyInterceptor {
         }
         scheduleTapRetry()
         return false
+    }
+
+    /// Attempts to install the tap on demand (e.g. right after the user toggles Accessibility).
+    @discardableResult
+    func retryTapInstallationNow() -> Bool {
+        guard eventTap == nil else {
+            updateTapState()
+            return true
+        }
+        guard installTap() else { return false }
+        updateTapState()
+        SystemOSDManager.suppressNativeOSDNow()
+        return true
+    }
+
+    private func installLifecycleObserversIfNeeded() {
+        guard !lifecycleObserversInstalled else { return }
+        lifecycleObserversInstalled = true
+
+        NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            guard let self, self.eventTap == nil else { return }
+            _ = self.retryTapInstallationNow()
+        }
+
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            guard let self, self.eventTap == nil else { return }
+            _ = self.retryTapInstallationNow()
+        }
     }
 
     @discardableResult

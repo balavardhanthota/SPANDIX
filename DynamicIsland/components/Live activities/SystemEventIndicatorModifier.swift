@@ -186,12 +186,13 @@ struct PercentageLabel: View {
         Group {
             if shouldShow {
                 Text(formattedValue)
-                    .font(.caption)
-                    .fontWeight(.semibold)
+                    .font(.system(size: 11.5, weight: .semibold, design: .rounded))
                     .monospacedDigit()
-                    .foregroundStyle(.white.opacity(0.9))
+                    .foregroundStyle(.white.opacity(0.92))
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
                     .contentTransition(.numericText())
-                    .frame(width: 28, alignment: .trailing)
+                    .frame(minWidth: 36, alignment: .trailing)
             }
         }
     }
@@ -201,7 +202,7 @@ struct PercentageLabel: View {
     }
 
     private var formattedValue: String {
-        String(format: "%3d", HUDLevel.percent(value))
+        "\(HUDLevel.percent(value))%"
     }
 }
 

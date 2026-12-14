@@ -3059,13 +3059,44 @@ struct HUD: View {
             if !hasAccessibilityPermission && !enableThirdPartyDDCIntegration && enableSystemHUD {
                 Section {
                     SettingsPermissionCallout(
-                        message: "Accessibility permission lets SPANDIX replace the native volume, brightness, and keyboard HUDs.",
+                        message: "Accessibility permission lets SPANDIX intercept volume/brightness keys cleanly and block macOS's native volume bar.",
                         requestAction: { accessibilityPermission.requestAuthorizationPrompt() },
                         openSettingsAction: { accessibilityPermission.openSystemSettings() },
                         footnote: SettingsPermissionCallout.accessibilityStaleEntryHint
                     )
+                    Button("Reset Stale Accessibility Entry & Re-check") {
+                        accessibilityPermission.resetStaleGrantAndPrompt()
+                    }
+                    .buttonStyle(.bordered)
                 } header: {
-                    Text("Accessibility")
+                    Text("Accessibility Required to Block Native macOS HUD")
+                }
+            } else if enableSystemHUD && !enableThirdPartyDDCIntegration {
+                Section {
+                    HStack(spacing: 10) {
+                        Image(systemName: MediaKeyInterceptor.shared.isInterceptionAvailable ? "checkmark.shield.fill" : "exclamationmark.triangle.fill")
+                            .foregroundStyle(MediaKeyInterceptor.shared.isInterceptionAvailable ? .green : .orange)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(MediaKeyInterceptor.shared.isInterceptionAvailable
+                                 ? "Media key interception is active"
+                                 : "Media key interception is inactive")
+                                .font(.subheadline.weight(.medium))
+                            Text(MediaKeyInterceptor.shared.isInterceptionAvailable
+                                 ? "Keyboard volume & brightness keys route directly to SPANDIX instead of macOS."
+                                 : "Click Re-attach Tap or reset stale Accessibility permission if macOS HUD still appears.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        if !MediaKeyInterceptor.shared.isInterceptionAvailable {
+                            Button("Re-attach Tap") {
+                                _ = MediaKeyInterceptor.shared.retryTapInstallationNow()
+                            }
+                            .buttonStyle(.bordered)
+                        }
+                    }
+                } header: {
+                    Text("Native HUD Suppression")
                 }
             }
 
@@ -3185,8 +3216,8 @@ struct HUD: View {
             accessibilityPermission.refreshStatus()
         }
         .onChange(of: accessibilityPermission.isAuthorized) { _, granted in
-            if !granted {
-                enableSystemHUD = false
+            if granted {
+                _ = MediaKeyInterceptor.shared.retryTapInstallationNow()
             }
         }
     }
@@ -3456,6 +3487,15 @@ struct Media: View {
                 }
                 .foregroundStyle(.secondary)
                 .font(.caption)
+            }
+
+            Section {
+                Defaults.Toggle(key: .autoPausePreviousPlayer) {
+                    Text("Auto-pause previous music app")
+                }
+                .settingsHighlight(id: highlightID("Auto-pause previous music app"))
+            } footer: {
+                Text("When playback starts in a different music app or browser, SPANDIX automatically pauses the previous player so two tracks do not play at the same time.")
             }
 
             if mediaController == .nowPlaying {
@@ -5405,6 +5445,36 @@ struct Appearance: View {
             }
 
             tabBarControls()
+
+            Section {
+                Defaults.Toggle(key: .showHomeWorkspaceHub) {
+                    Text("Show SPANDIX Home Hub (Apps, Photos, Shortcuts, Contacts, Drop)")
+                }
+                .settingsHighlight(id: highlightID("Home Hub"))
+
+                if Defaults[.showHomeWorkspaceHub] {
+                    Picker("Default Home Hub Panel", selection: Binding(
+                        get: { Defaults[.homeHubMode] },
+                        set: { Defaults[.homeHubMode] = $0 }
+                    )) {
+                        ForEach(SpandixHomeHubMode.allCases) { mode in
+                            Label(mode.label, systemImage: mode.systemImage).tag(mode)
+                        }
+                    }
+
+                    HStack {
+                        Text("Local Items Saved")
+                        Spacer()
+                        Text("\(Defaults[.homePinnedApps].count) apps • \(Defaults[.homePinnedPhotoPaths].count) photos • \(Defaults[.homePinnedShortcuts].count) shortcuts • \(Defaults[.homeFavoriteContacts].count) contacts")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            } header: {
+                Text("Home Hub & Quick Widgets")
+            } footer: {
+                Text("Switch quickly between Calendar, Apps, Personal Photos, Mac Shortcuts, Favorite Contacts (Call / FaceTime / Message / Find My), and AirDrop right inside the open notch. All data stays local.")
+            }
 
             notchWidthControls()
 

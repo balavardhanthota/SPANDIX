@@ -919,6 +919,7 @@ struct NotchHomeView: View {
     @Default(.autoHideInactiveNotchMediaPlayer) private var autoHideInactiveNotchMediaPlayer
     @Default(.showCalendar) private var showCalendar
     @Default(.showCalendarBesideMusicPlayer) private var showCalendarBesideMusicPlayer
+    @Default(.showHomeWorkspaceHub) private var showHomeWorkspaceHub
     @Default(.enableLyrics) private var enableLyrics
     @Default(.lyricsPanelWidth) private var lyricsPanelWidth
     @Default(.lyricsPanelOffset) private var lyricsPanelOffset
@@ -990,10 +991,18 @@ struct NotchHomeView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
 
-                    if showCalendar && showCalendarDeferred
-                        && (!shouldShowMusicPlayer || showCalendarBesideMusicPlayer) {
+                    if (showCalendar && showCalendarDeferred || showHomeWorkspaceHub)
+                        && (!shouldShowMusicPlayer || showCalendarBesideMusicPlayer || showHomeWorkspaceHub) {
                         Group {
-                            if shouldShowMusicPlayer {
+                            if showHomeWorkspaceHub {
+                                SpandixHomeHubView {
+                                    if shouldShowMusicPlayer {
+                                        CalendarView()
+                                    } else {
+                                        StandaloneCalendarView()
+                                    }
+                                }
+                            } else if shouldShowMusicPlayer {
                                 CalendarView()
                             } else {
                                 StandaloneCalendarView()
@@ -1047,7 +1056,7 @@ struct NotchHomeView: View {
     /// The player, the calendar and the mirror all share the row, so the calendar
     /// and the mirror keep fixed columns and the player takes the rest (#447).
     private var sharesRowWithPlayerAndMirror: Bool {
-        shouldShowMusicPlayer && showsCalendarBesidePlayer && mirrorIsVisible
+        shouldShowMusicPlayer && (showsCalendarBesidePlayer || showHomeWorkspaceHub) && mirrorIsVisible
     }
 
     private var mirrorIsVisible: Bool {

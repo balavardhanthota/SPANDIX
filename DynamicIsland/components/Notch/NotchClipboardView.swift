@@ -64,6 +64,7 @@ struct NotchClipboardView: View {
                                 item: item,
                                 isHovered: hoveredItemId == item.id,
                                 justCopied: justCopiedId == item.id,
+                                onCopy: { copy(item) },
                                 onDelete: { clipboardManager.deleteItem(item) }
                             )
                             .contentShape(Rectangle())
@@ -193,6 +194,7 @@ struct ClipboardGridCard: View {
     let item: ClipboardItem
     let isHovered: Bool
     let justCopied: Bool
+    let onCopy: () -> Void
     let onDelete: () -> Void
 
     // Decode the image once per item instead of on every render. `body` re-runs for hover
@@ -233,17 +235,31 @@ struct ClipboardGridCard: View {
         )
         .clipShape(RoundedRectangle(cornerRadius: 12))
         .overlay(alignment: .topTrailing) {
-            if isHovered {
-                Button(action: onDelete) {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 14))
-                        .foregroundStyle(.white, .black.opacity(0.5))
+            HStack(spacing: 4) {
+                Button(action: onCopy) {
+                    Image(systemName: justCopied ? "checkmark.circle.fill" : "doc.on.doc")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(justCopied ? .green : .white.opacity(0.9))
+                        .frame(width: 20, height: 20)
+                        .background(Color.black.opacity(0.55))
+                        .clipShape(Circle())
                 }
                 .buttonStyle(PlainButtonStyle())
-                .help("Delete this item")
-                .padding(4)
-                .transition(.scale.combined(with: .opacity))
+                .help("Copy item")
+                .accessibilityLabel("Copy item")
+
+                if isHovered {
+                    Button(action: onDelete) {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 14))
+                            .foregroundStyle(.white, .black.opacity(0.5))
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                    .help("Delete this item")
+                    .transition(.scale.combined(with: .opacity))
+                }
             }
+            .padding(4)
         }
         .animation(.easeInOut(duration: 0.12), value: isHovered)
         .task(id: item.id) {

@@ -85,7 +85,7 @@ struct LockScreenWeatherWidget: View {
 			stop()
 			installLockObservers()
 			refreshLockStateFromSystem()
-			startGeneralRefresh()
+			syncGeneralRefreshTimer()
 			fireNow()
 			updateMinuteAlignedTimer()
 		}
@@ -114,13 +114,18 @@ struct LockScreenWeatherWidget: View {
 			updateMinuteAlignedTimer()
 		}
 
-		private func startGeneralRefresh() {
-			refreshTimer = Timer.scheduledTimer(withTimeInterval: 15.0, repeats: true) { [weak self] _ in
-				self?.fireNow()
-			}
-			refreshTimer?.tolerance = 0
-			if let refreshTimer {
-				RunLoop.main.add(refreshTimer, forMode: .common)
+		private func syncGeneralRefreshTimer() {
+			if isLocked {
+				guard refreshTimer == nil else { return }
+				let timer = Timer.scheduledTimer(withTimeInterval: 15.0, repeats: true) { [weak self] _ in
+					self?.fireNow()
+				}
+				timer.tolerance = 2.0
+				refreshTimer = timer
+				RunLoop.main.add(timer, forMode: .common)
+			} else {
+				refreshTimer?.invalidate()
+				refreshTimer = nil
 			}
 		}
 
@@ -140,6 +145,7 @@ struct LockScreenWeatherWidget: View {
 			) { [weak self] _ in
 				guard let self else { return }
 				self.isLocked = true
+				self.syncGeneralRefreshTimer()
 				self.fireNow()
 				self.updateMinuteAlignedTimer()
 			}
@@ -151,6 +157,7 @@ struct LockScreenWeatherWidget: View {
 			) { [weak self] _ in
 				guard let self else { return }
 				self.isLocked = false
+				self.syncGeneralRefreshTimer()
 				self.fireNow()
 				self.updateMinuteAlignedTimer()
 			}

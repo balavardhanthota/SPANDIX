@@ -314,8 +314,10 @@ final class CallMonitorManager: ObservableObject {
     private var activeCallStartedAt: Date?
     private var lastCallerIdentity: (name: String, phone: String?)?
 
-    private static let pollInterval: TimeInterval = 0.6
+    private static let activePollInterval: TimeInterval = 0.6
+    private static let idlePollInterval: TimeInterval = 2.0
     private static let axTimeout: Float = 0.35
+    private var currentPollInterval: TimeInterval = idlePollInterval
 
     private init() {
         enabledObserver = Defaults.publisher(.enableCallLiveActivity, options: [.initial])
@@ -350,12 +352,20 @@ final class CallMonitorManager: ObservableObject {
         }
         guard pollTimer == nil else { return }
 
-        pollTimer = Timer.scheduledTimer(withTimeInterval: Self.pollInterval, repeats: true) { [weak self] _ in
+        schedulePollTimer(interval: activeCall != nil ? Self.activePollInterval : Self.idlePollInterval)
+        refreshCallState()
+    }
+
+    private func schedulePollTimer(interval: TimeInterval) {
+        pollTimer?.invalidate()
+        currentPollInterval = interval
+        let timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
                 self?.refreshCallState()
             }
         }
-        refreshCallState()
+        timer.tolerance = interval * 0.25
+        pollTimer = timer
     }
 
     func stopMonitoring() {
@@ -479,6 +489,20 @@ final class CallMonitorManager: ObservableObject {
             ("com.apple.controlcenter", "Phone", true)
         ]
 
+        let onScreenCandidates = discoverOnScreenCallWindowProcesses(excluding: [])
+        let hasActivePhoneOrFaceTimeApp = !NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.FaceTime").isEmpty
+            || !NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Phone").isEmpty
+            || !NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.mobilephone").isEmpty
+            || !NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.InCallService").isEmpty
+
+        guard activeCall != nil || hasActivePhoneOrFaceTimeApp || !onScreenCandidates.isEmpty else {
+            clearInMemoryCallState()
+            if currentPollInterval != Self.idlePollInterval {
+                schedulePollTimer(interval: Self.idlePollInterval)
+            }
+            return
+        }
+
         var inspectedPIDs: Set<pid_t> = []
 
         for target in targetApps {
@@ -497,7 +521,7 @@ final class CallMonitorManager: ObservableObject {
 
         // Also inspect any on-screen Notification Center / Phone / FaceTime helper PID
         // reported locally by CoreGraphics window metadata.
-        for candidate in discoverOnScreenCallWindowProcesses(excluding: inspectedPIDs) {
+        for candidate in onScreenCandidates where !inspectedPIDs.contains(candidate.pid) {
             if let detected = inspectProcess(
                 pid: candidate.pid,
                 sourceAppName: candidate.label,
@@ -509,6 +533,9 @@ final class CallMonitorManager: ObservableObject {
         }
 
         clearInMemoryCallState()
+        if currentPollInterval != Self.idlePollInterval {
+            schedulePollTimer(interval: Self.idlePollInterval)
+        }
     }
 
     private func applyDetectedCall(_ detected: InspectedCall) {
@@ -518,6 +545,9 @@ final class CallMonitorManager: ObservableObject {
         let info = stabilizedCallInfo(from: detected.info)
         if activeCall != info {
             activeCall = info
+        }
+        if currentPollInterval != Self.activePollInterval {
+            schedulePollTimer(interval: Self.activePollInterval)
         }
     }
 

@@ -1864,4 +1864,13 @@ extension Defaults.Keys {
         Defaults[.musicAuxRightControl] = fallback
     }
     static let showSongMetadataInClosedNotch = Key<Bool>("showSongMetadataInClosedNotch", default: false)
+    static let autoPausePreviousPlayer = Key<Bool>("autoPausePreviousPlayer", default: true)
+
+    // MARK: SPANDIX Home Hub Customizations (100% Local)
+    static let showHomeWorkspaceHub = Key<Bool>("showHomeWorkspaceHub", default: true)
+    static let homeHubMode = Key<SpandixHomeHubMode>("homeHubMode", default: .apps)
+    static let homePinnedApps = Key<[SpandixPinnedApp]>("homePinnedApps", default: SpandixPinnedApp.defaultStarterApps)
+    static let homePinnedPhotoPaths = Key<[String]>("homePinnedPhotoPaths", default: [])
+    static let homePinnedShortcuts = Key<[String]>("homePinnedShortcuts", default: [])
+    static let homeFavoriteContacts = Key<[SpandixFavoriteContact]>("homeFavoriteContacts", default: [])
 }

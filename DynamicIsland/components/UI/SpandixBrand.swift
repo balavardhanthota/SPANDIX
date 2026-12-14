@@ -159,12 +159,6 @@ struct SpandixIdleClosedView: View {
         }
         .padding(.horizontal, 6)
         .frame(height: rowHeight, alignment: .center)
-        .onAppear {
-            guard !reduceMotion else { return }
-            withAnimation(.easeInOut(duration: 2.2).repeatForever(autoreverses: true)) {
-                pulsePhase = true
-            }
-        }
     }
 
     private var leadingWing: some View {
@@ -243,7 +237,7 @@ struct SpandixIdleClosedView: View {
             }
 
             if showTime {
-                TimelineView(.periodic(from: .now, by: 30)) { context in
+                TimelineView(.periodic(from: .now, by: 60)) { context in
                     Text(Self.clockFormatter.string(from: context.date))
                         .font(.system(size: 10.5, weight: .semibold, design: .rounded).monospacedDigit())
                         .foregroundStyle(SpandixBrand.Colors.softWhite.opacity(0.92))

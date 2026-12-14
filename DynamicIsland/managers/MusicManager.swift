@@ -1014,6 +1014,13 @@ class MusicManager: ObservableObject {
         }
 
         // Check for changes in track metadata using last artwork change values
+        let isPlayingNow = eventIsPlaying
+        PlaybackHandoffCoordinator.shared.handlePlaybackUpdate(
+            bundleIdentifier: state.bundleIdentifier,
+            isPlaying: isPlayingNow,
+            autoPauseEnabled: Defaults[.autoPausePreviousPlayer]
+        )
+
         let titleChanged = state.title != self.lastArtworkTitle
         let artistChanged = state.artist != self.lastArtworkArtist
         let albumChanged = state.album != self.lastArtworkAlbum
@@ -2084,10 +2091,13 @@ class MusicManager: ObservableObject {
     private func fetchLyricsFromAPI(artist: String, title: String, album: String) async throws -> LyricsResolution {
         guard !title.isEmpty else { return LyricsResolution() }
 
-        let cleanArtist = artist.folding(options: .diacriticInsensitive, locale: .current)
-        let cleanTitle = title.folding(options: .diacriticInsensitive, locale: .current)
+        let cleanArtist = LyricsSearchResults.cleanSearchArtist(artist)
+            .folding(options: .diacriticInsensitive, locale: .current)
+        let cleanTitle = LyricsSearchResults.cleanSearchTitle(title)
+            .folding(options: .diacriticInsensitive, locale: .current)
         let cleanAlbum = album.folding(options: .diacriticInsensitive, locale: .current)
-        guard let encodedTitle = cleanTitle.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) else {
+        guard !cleanTitle.isEmpty,
+              let encodedTitle = cleanTitle.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) else {
             return LyricsResolution()
         }
 
@@ -2109,34 +2119,52 @@ class MusicManager: ObservableObject {
             }
         }
 
+        // Secondary fallback with bare title without parenthetical/dash suffixes before title-only search
+        let coreTitle = cleanTitle
+            .replacingOccurrences(of: "\\s*\\([^\\)]*\\)", with: "", options: .regularExpression)
+            .replacingOccurrences(of: "\\s*\\[[^\\]]*\\]", with: "", options: .regularExpression)
+            .components(separatedBy: " - ").first?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? cleanTitle
+        let activeSearchTitle = coreTitle.count >= 3 ? coreTitle : cleanTitle
+        guard let encodedFallbackTitle = activeSearchTitle.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) else {
+            return LyricsResolution()
+        }
+
         // Fallback when media comes from browsers/YouTube where `artistName` is a channel
-        // rather than the recording artist: require title overlap + tight duration match.
-        guard cleanTitle.count >= 4,
-              duration.isFinite, duration > 10,
-              let titleOnlyURL = URL(string: "https://lrclib.net/api/search?track_name=\(encodedTitle)") else {
+        // rather than the recording artist, or OST suffixes diverge on LRCLIB.
+        guard activeSearchTitle.count >= 3,
+              let titleOnlyURL = URL(string: "https://lrclib.net/api/search?track_name=\(encodedFallbackTitle)") else {
             return LyricsResolution()
         }
 
         let (fallbackData, fallbackResponse) = try await URLSession.shared.data(from: titleOnlyURL)
         if let http = fallbackResponse as? HTTPURLResponse, http.statusCode == 200,
            let jsonArray = try? JSONSerialization.jsonObject(with: fallbackData) as? [[String: Any]] {
-            let normalizedQuery = LyricsSearchResults.normalizedForMatching(cleanTitle)
-            let matched = jsonArray.first { candidate in
-                let candidateTitle = (candidate["trackName"] as? String) ?? ""
+            let normalizedQuery = LyricsSearchResults.normalizedForMatching(activeSearchTitle)
+            let matchesTitle: ([String: Any]) -> Bool = { candidate in
+                let candidateTitle = LyricsSearchResults.cleanSearchTitle((candidate["trackName"] as? String) ?? "")
                 let normalizedCandidate = LyricsSearchResults.normalizedForMatching(candidateTitle)
                 guard !normalizedCandidate.isEmpty,
                       (normalizedCandidate == normalizedQuery
                         || normalizedCandidate.contains(normalizedQuery)
                         || normalizedQuery.contains(normalizedCandidate)),
-                      !LyricsSearchResults.carriesUnrequestedVersion(normalizedCandidate, requested: normalizedQuery),
-                      let candidateDuration = candidate["duration"] as? Double,
-                      abs(candidateDuration - duration) <= 3.0 else {
+                      !LyricsSearchResults.carriesUnrequestedVersion(normalizedCandidate, requested: normalizedQuery) else {
                     return false
                 }
-                return LyricsSearchResults.carriesSyncedLyrics(candidate)
+                if duration.isFinite, duration > 10,
+                   let candidateDuration = candidate["duration"] as? Double {
+                    return abs(candidateDuration - duration) <= 8.0
+                }
+                return true
             }
-            if let matched {
-                return LyricsResolution.lrclib(matched)
+            if let synced = jsonArray.first(where: { matchesTitle($0) && LyricsSearchResults.carriesSyncedLyrics($0) }) {
+                return LyricsResolution.lrclib(synced)
+            }
+            if let plain = jsonArray.first(where: { candidate in
+                matchesTitle(candidate)
+                    && !((candidate["plainLyrics"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            }) {
+                return LyricsResolution.lrclib(plain)
             }
         }
 
@@ -2145,7 +2173,7 @@ class MusicManager: ObservableObject {
 
     // pi-lens-ignore: large_tuple
     private func currentLyricsLookupContext() -> (key: LyricsLookupKey, requestArtist: String, requestTitle: String, requestAlbum: String)? {
-        let requestArtist = normalizedLyricsRequestComponent(artistName)
+        let requestArtist = normalizedLyricsRequestComponent(LyricsSearchResults.cleanSearchArtist(artistName))
         let requestTitle = normalizedLyricsTitle(songTitle)
         let requestAlbum = normalizedLyricsRequestComponent(album)
 
@@ -2168,26 +2196,7 @@ class MusicManager: ObservableObject {
     }
 
     private func normalizedLyricsTitle(_ value: String) -> String {
-        var normalized = normalizedLyricsRequestComponent(value)
-        let cleanupPatterns = [
-            "\\s*\\|.*$",
-            "\\s*\\((feat\\.?|ft\\.?|featuring)[^\\)]*\\)",
-            "\\s*\\[(feat\\.?|ft\\.?|featuring)[^\\]]*\\]",
-            "\\s*-\\s*(feat\\.?|ft\\.?|featuring)\\s+.*$",
-            "\\s*\\((remaster(ed)?|live|mono|stereo|official\\s*(music\\s*)?(video|audio)|lyric(al)?(\\s*video)?|full\\s*song|4k|hd)[^\\)]*\\)",
-            "\\s*\\[(remaster(ed)?|live|mono|stereo|official\\s*(music\\s*)?(video|audio)|lyric(al)?(\\s*video)?|full\\s*song|4k|hd)[^\\]]*\\]",
-            "\\s*-\\s*(official\\s*(music\\s*)?(video|audio)|full\\s*song|lyric(al)?\\s*(video)?)\\s*$"
-        ]
-
-        for pattern in cleanupPatterns {
-            normalized = normalized.replacingOccurrences(
-                of: pattern,
-                with: "",
-                options: [.regularExpression, .caseInsensitive]
-            )
-        }
-
-        return normalizedLyricsRequestComponent(normalized)
+        LyricsSearchResults.cleanSearchTitle(value)
     }
 
     private func bestLyricsMatch(in results: [[String: Any]], artist: String, title: String, album: String, duration: TimeInterval) -> [String: Any]? {

@@ -41,6 +41,8 @@ struct MinimalisticMusicPlayerView: View {
     @State private var hudLastDragged: Date = .distantPast
     /// Width of the player header, used to check the artwork fits beside the camera.
     @State private var measuredHeaderWidth: CGFloat?
+    @State private var didCopyTrackInfo: Bool = false
+    @State private var trackCopyResetTask: Task<Void, Never>?
     @Default(.enableReminderLiveActivity) private var enableReminderLiveActivity
     @Default(.enableLyrics) private var enableLyrics
     @Default(.timerPresets) private var timerPresets
@@ -100,10 +102,14 @@ struct MinimalisticMusicPlayerView: View {
                                     )
                                 }
 
-                                Text(musicManager.artistName)
-                                    .font(.system(size: 11, weight: .regular))
-                                    .foregroundColor(Defaults[.playerColorTinting] ? Color(nsColor: musicManager.avgColor).ensureMinimumBrightness(factor: 0.6) : .gray)
-                                    .lineLimit(1)
+                                HStack(spacing: 6) {
+                                    Text(musicManager.artistName)
+                                        .font(.system(size: 11, weight: .regular))
+                                        .foregroundColor(Defaults[.playerColorTinting] ? Color(nsColor: musicManager.avgColor).ensureMinimumBrightness(factor: 0.6) : .gray)
+                                        .lineLimit(1)
+
+                                    quickCopyTrackButton
+                                }
 
                             }
                             .frame(width: textWidth, alignment: .leading)
@@ -319,6 +325,49 @@ struct MinimalisticMusicPlayerView: View {
         return wing >= Self.notchHuggingAlbumArtSize + Self.notchHuggingCameraGap
     }
 
+    private var quickCopyTrackButton: some View {
+        let title = musicManager.songTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        let artist = musicManager.artistName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let copyText = [title, artist].filter { !$0.isEmpty }.joined(separator: " — ")
+
+        return Group {
+            if !copyText.isEmpty {
+                Button {
+                    copyTrackToPasteboard(copyText)
+                } label: {
+                    Image(systemName: didCopyTrackInfo ? "checkmark.circle.fill" : "doc.on.doc")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(didCopyTrackInfo ? .green : .white.opacity(0.68))
+                        .frame(width: 18, height: 18)
+                        .background(Color.white.opacity(0.08))
+                        .clipShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .help("Copy song title & artist")
+                .accessibilityLabel("Copy track info")
+            }
+        }
+    }
+
+    private func copyTrackToPasteboard(_ text: String) {
+#if canImport(AppKit)
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.setString(text, forType: .string)
+#endif
+        trackCopyResetTask?.cancel()
+        withAnimation(.easeInOut(duration: 0.16)) {
+            didCopyTrackInfo = true
+        }
+        trackCopyResetTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1.2))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeInOut(duration: 0.16)) {
+                didCopyTrackInfo = false
+            }
+        }
+    }
+
     private func calculateDynamicHeight() -> CGFloat {
         let isDynamicIsland = shouldUseDynamicIslandMode(for: vm.screen)
 
@@ -421,10 +470,14 @@ struct MinimalisticMusicPlayerView: View {
                         )
                     }
 
-                    Text(musicManager.artistName)
-                        .font(.system(size: 10, weight: .regular))
-                        .foregroundColor(Defaults[.playerColorTinting] ? Color(nsColor: musicManager.avgColor).ensureMinimumBrightness(factor: 0.6) : .gray)
-                        .lineLimit(1)
+                    HStack(spacing: 5) {
+                        Text(musicManager.artistName)
+                            .font(.system(size: 10, weight: .regular))
+                            .foregroundColor(Defaults[.playerColorTinting] ? Color(nsColor: musicManager.avgColor).ensureMinimumBrightness(factor: 0.6) : .gray)
+                            .lineLimit(1)
+
+                        quickCopyTrackButton
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.leading, albumArtSize + 10)
@@ -484,9 +537,14 @@ struct MinimalisticMusicPlayerView: View {
                         )
                     }
 
-                    Text(musicManager.artistName)
-                        .font(.system(size: 10, weight: .regular))
-                        .foregroundColor(Defaults[.playerColorTinting] ? Color(nsColor: musicManager.avgColor).ensureMinimumBrightness(factor: 0.6) : .gray)
+                    HStack(spacing: 5) {
+                        Text(musicManager.artistName)
+                            .font(.system(size: 10, weight: .regular))
+                            .foregroundColor(Defaults[.playerColorTinting] ? Color(nsColor: musicManager.avgColor).ensureMinimumBrightness(factor: 0.6) : .gray)
+                            .lineLimit(1)
+
+                        quickCopyTrackButton
+                    }
                         .lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

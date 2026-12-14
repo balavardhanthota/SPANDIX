@@ -127,6 +127,31 @@ struct InlineHUD: View {
         let centerWidth = max(closedNotchWidth - 20, 0)
         return leadingWidth + gestureProgress / 2 + centerWidth + trailingWidth + gestureProgress / 2
     }
+
+    /// Computes total horizontal width needed for any closed-notch `InlineHUD` so
+    /// outer notch/pill containers never chop curved edges or trailing percentages.
+    static func requiredContainerWidth(
+        for type: SneakContentType,
+        value: CGFloat,
+        icon: String,
+        closedNotchWidth: CGFloat,
+        gestureProgress: CGFloat,
+        minimalistic: Bool
+    ) -> CGFloat {
+        if type == .bluetoothAudio && value < 0 && AirPodsListeningMode.fromHUDSymbol(icon) != nil {
+            return airPodsListeningModeWidth(
+                closedNotchWidth: closedNotchWidth,
+                gestureProgress: gestureProgress,
+                minimalistic: minimalistic
+            ) + 12
+        }
+
+        let leadingWidth: CGFloat = (type == .capsLock) ? 56 : 100
+        let trailingWidth: CGFloat = (type == .capsLock) ? 84 : 118
+        let centerWidth = max(closedNotchWidth - 18, 0)
+        let spacingTotal: CGFloat = 20
+        return leadingWidth + centerWidth + trailingWidth + spacingTotal + max(0, gestureProgress)
+    }
     
     var body: some View {
         let useCircularIndicator = useCircularBluetoothBatteryIndicator
@@ -203,7 +228,7 @@ struct InlineHUD: View {
                 return 0
             }
 
-            return 92
+            return 116
         }()
 
         let trailingWidth: CGFloat = {
@@ -228,13 +253,13 @@ struct InlineHUD: View {
                     return showCapsLockLabel ? (enableMinimalisticUI ? 60 : 72) : 0
                 }
 
-                return 90
+                return 112
             }()
             return max(width, minimum)
         }()
 
-        return HStack {
-            HStack(spacing: 5) {
+        return HStack(spacing: 6) {
+            HStack(spacing: 6) {
                 Group {
                     switch (type) {
                         case .volume:
@@ -325,11 +350,12 @@ struct InlineHUD: View {
                         .foregroundStyle(.white)
                 }
             }
+            .padding(.leading, 4)
             .frame(width: infoWidth, height: vm.notchSize.height - (hoverAnimation ? 0 : 12), alignment: .leading)
             
             Rectangle()
                 .fill(.black)
-                .frame(width: vm.closedNotchSize.width - 20)
+                .frame(width: max(0, vm.closedNotchSize.width - 18))
             
             HStack {
                 if (type == .mic) {
@@ -451,9 +477,10 @@ struct InlineHUD: View {
                     .frame(maxWidth: .infinity, alignment: .trailing)
                 }
             }
-            .padding(.trailing, trailingWidth > 0 ? 4 : 0)
+            .padding(.trailing, trailingWidth > 0 ? 6 : 0)
             .frame(width: trailingWidth, height: vm.closedNotchSize.height - (hoverAnimation ? 0 : 12), alignment: .center)
         }
+        .padding(.horizontal, 4)
         .frame(height: vm.closedNotchSize.height + (hoverAnimation ? 8 : 0), alignment: .center)
         .onAppear {
             displayName = Type2Name(type)

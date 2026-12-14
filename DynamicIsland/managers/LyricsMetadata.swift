@@ -250,6 +250,58 @@ enum LyricsSearchResults {
             .lowercased()
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
+
+    /// Cleans messy track titles (soundtrack suffixes, YouTube/channel tags, parenthetical
+    /// metadata like `(Original Motion Picture Soundtrack)`, `[4K Video]`, `feat. ...`) before querying LRCLIB.
+    static func cleanSearchTitle(_ value: String) -> String {
+        var cleaned = value
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+
+        let patterns = [
+            "\\s*\\|.*$",
+            "\\s*\\((feat\\.?|ft\\.?|featuring)[^\\)]*\\)",
+            "\\s*\\[(feat\\.?|ft\\.?|featuring)[^\\]]*\\]",
+            "\\s*-\\s*(feat\\.?|ft\\.?|featuring)\\s+.*$",
+            "\\s*\\((remaster(ed)?|live|mono|stereo|official\\s*(music\\s*)?(video|audio)|lyric(al)?(\\s*video)?|full\\s*(song|video)|original\\s*(motion\\s*picture\\s*)?(soundtrack|score)|soundtrack|ost|from\\s*\"?[^\\)]+\"?|title\\s*track|video\\s*song|audio\\s*song|4k|hd|deluxe|bonus\\s*track|explicit|clean|telugu|hindi|tamil|malayalam|kannada)[^\\)]*\\)",
+            "\\s*\\[(remaster(ed)?|live|mono|stereo|official\\s*(music\\s*)?(video|audio)|lyric(al)?(\\s*video)?|full\\s*(song|video)|original\\s*(motion\\s*picture\\s*)?(soundtrack|score)|soundtrack|ost|from\\s*\"?[^\\]]+\"?|title\\s*track|video\\s*song|audio\\s*song|4k|hd|deluxe|bonus\\s*track|explicit|clean|telugu|hindi|tamil|malayalam|kannada)[^\\]]*\\]",
+            "\\s*-\\s*(official\\s*(music\\s*)?(video|audio)|full\\s*(song|video)|lyric(al)?\\s*(video)?|original\\s*(motion\\s*picture\\s*)?(soundtrack|score)|soundtrack|single|ep)\\s*$"
+        ]
+
+        for pattern in patterns {
+            cleaned = cleaned.replacingOccurrences(
+                of: pattern,
+                with: "",
+                options: [.regularExpression, .caseInsensitive]
+            )
+        }
+
+        // If any unclosed truncated trailing "(Origi..." remains from shortened feeds, strip it.
+        cleaned = cleaned.replacingOccurrences(
+            of: "\\s*\\([^\\)]*$",
+            with: "",
+            options: .regularExpression
+        )
+
+        return cleaned
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+    }
+
+    /// Strips YouTube Music auto-channel `" - Topic"` and secondary featured artists so search hits cleanly.
+    static func cleanSearchArtist(_ value: String) -> String {
+        var cleaned = value
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "\\s*-\\s*Topic\\s*$", with: "", options: [.regularExpression, .caseInsensitive])
+            .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+        if let firstArtist = cleaned.components(separatedBy: CharacterSet(charactersIn: ",;&")).first {
+            let candidate = firstArtist.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !candidate.isEmpty {
+                cleaned = candidate
+            }
+        }
+        return cleaned
+    }
 }
 
 /// Track-level availability is independent of the line currently playing.
