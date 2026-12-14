@@ -166,6 +166,9 @@ enum CallMonitorParser {
         "speaker",
         "notification center",
         "notifications",
+        "control center",
+        "control centre",
+        "apple",
         "time sensitive",
         "now",
         "today",
@@ -235,7 +238,7 @@ enum CallMonitorParser {
                 return .mute
             }
 
-            if text == "video" || text == "facetime" || text == "camera"
+            if text == "video" || text == "facetime"
                 || text.contains("switch to video") || text.contains("switch to facetime")
                 || text.contains("facetime video") || text.contains("start video")
                 || text.contains("video.fill") || text.contains("video.slash")
@@ -252,9 +255,9 @@ enum CallMonitorParser {
             }
 
             if text == "more" || text == "more options" || text == "call options"
-                || text == "audio" || text == "audio routes"
+                || text == "audio routes"
                 || text.contains("ellipsis") || text.contains("morebutton")
-                || normalizedName.contains("name:more") || normalizedName.contains("name:options") {
+                || normalizedName.contains("name:more") {
                 return .more
             }
         }
@@ -343,7 +346,7 @@ enum CallMonitorParser {
         now: Date = Date()
     ) -> CallInfo? {
         let hasActiveControl = canMute || canSwitchToVideo || canOpenKeypad || canOpenMore
-        guard hasAnswerAction || hasHangUpAction || hasActiveControl else { return nil }
+        guard hasAnswerAction || hasHangUpAction else { return nil }
 
         // Expand VoiceOver / Continuity summary strings like
         // "Amma ❤️ or Amma❤️, Using Your iP..." or "Phone, Chintu 😍, From Your iPhone".
@@ -377,8 +380,7 @@ enum CallMonitorParser {
             || loweredJoined.contains("ringing")
             || loweredJoined.contains("cellular")
             || (hasHangUpAction && parsedDuration != nil)
-            || hasAnswerAction
-            || (hasHangUpAction && hasActiveControl)
+            || (hasAnswerAction && hasHangUpAction)
 
         guard looksLikeCall else { return nil }
 
@@ -1014,11 +1016,10 @@ final class CallMonitorManager: ObservableObject {
             ("com.apple.notificationcenterui", "Phone", false),
             ("com.apple.UserNotificationCenter", "Phone", false),
             ("com.apple.FaceTime.FaceTimeNotificationExtension", "Phone", false),
-            ("com.apple.mobilephone", "Phone", true),
+            ("com.apple.mobilephone", "Phone", false),
             ("com.apple.Phone", "Phone", false),
             ("com.apple.InCallService", "Phone", false),
-            ("com.apple.FaceTime", "FaceTime", true),
-            ("com.apple.controlcenter", "Phone", true)
+            ("com.apple.FaceTime", "FaceTime", false)
         ]
 
         var snapshots: [TargetAppSnapshot] = []
@@ -1295,11 +1296,15 @@ final class CallMonitorManager: ObservableObject {
         var roots: [(element: AXUIElement, window: AXUIElement?)] = windows.map { ($0, $0) }
         if let appChildren: [AXUIElement] = copyAXAttribute(kAXChildrenAttribute as CFString, from: appElement) {
             for child in appChildren {
+                let role: String = copyAXAttribute(kAXRoleAttribute as CFString, from: child) ?? ""
+                if role == (kAXMenuBarRole as String) || role == (kAXMenuBarItemRole as String) {
+                    continue
+                }
+                if windows.contains(where: { CFEqual($0, child) }) {
+                    continue
+                }
                 roots.append((child, windows.first))
             }
-        }
-        if includeMenuBar, let menuBar: AXUIElement = copyAXAttribute(kAXMenuBarAttribute as CFString, from: appElement) {
-            roots.append((menuBar, nil))
         }
 
         for rootEntry in roots {
@@ -1509,15 +1514,13 @@ final class CallMonitorManager: ObservableObject {
         }
 
         let orderedTexts = leafTexts.isEmpty ? fallbackContainerTexts : (leafTexts + fallbackContainerTexts)
-        let hasActiveSignals = CallMonitorParser.containsActiveContinuitySignal(in: orderedTexts)
-            || muteTarget != nil
-            || videoTarget != nil
-            || keypadTarget != nil
-            || moreTarget != nil
+        let hasActiveContinuityText = CallMonitorParser.containsActiveContinuitySignal(in: orderedTexts)
+        let hasIncomingContinuityText = CallMonitorParser.containsExplicitIncomingCallSignal(in: orderedTexts)
 
         // Active / Outgoing Continuity call fallback ("Using Your iPhone..."):
-        // Layout on macOS is [Video] [Mute] [Keypad] [More ...] [End Call (rightmost)].
-        if hasActiveSignals {
+        // Strictly gated on explicit active Continuity call text so non-call system UIs
+        // containing a "Video" or "More" button never synthesize a false call.
+        if hasActiveContinuityText {
             answerTarget = nil
             if hangUpTarget == nil, let rightmost = unmatchedActionButtons.last {
                 hangUpTarget = AXActionTarget(element: rightmost.element, action: rightmost.action)
@@ -1531,7 +1534,7 @@ final class CallMonitorManager: ObservableObject {
                 keypadTarget = AXActionTarget(element: unmatchedActionButtons[2].element, action: unmatchedActionButtons[2].action)
                 moreTarget = AXActionTarget(element: unmatchedActionButtons[3].element, action: unmatchedActionButtons[3].action)
             }
-        } else if CallMonitorParser.containsExplicitIncomingCallSignal(in: orderedTexts) {
+        } else if hasIncomingContinuityText {
             // Incoming ringing Continuity banner fallback (green phone + red split decline pill):
             if answerTarget == nil, hangUpTarget == nil, unmatchedActionButtons.count >= 2 {
                 if let menuButton = unmatchedActionButtons.first(where: { $0.role == (kAXMenuButtonRole as String) || $0.role == (kAXPopUpButtonRole as String) }),

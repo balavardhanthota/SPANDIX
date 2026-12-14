@@ -184,4 +184,26 @@ final class CallMonitorParserTests: XCTestCase {
         XCTAssertEqual(info?.phoneNumber, "+91 91776 39649")
         XCTAssertEqual(info?.isIncoming, true)
     }
+
+    func testIgnoresNonCallAppleMenuBarOrControlCenterVideoItems() {
+        let info = CallMonitorParser.parseCallerDetails(
+            from: ["Apple", "Control Center", "Video", "Audio"],
+            hasAnswerAction: false,
+            hasHangUpAction: false,
+            canMute: false,
+            canSwitchToVideo: true,
+            canOpenMore: true,
+            sourceAppName: "Phone"
+        )
+        XCTAssertNil(info)
+
+        let withRandomButton = CallMonitorParser.parseCallerDetails(
+            from: ["Apple", "Screen Mirroring"],
+            hasAnswerAction: false,
+            hasHangUpAction: true,
+            canSwitchToVideo: true,
+            sourceAppName: "Phone"
+        )
+        XCTAssertNil(withRandomButton)
+    }
 }

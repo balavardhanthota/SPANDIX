@@ -6554,6 +6554,7 @@ private struct CallSettings: View {
                 Text("Privacy")
             }
         }
+        .navigationTitle("Calls")
         .onAppear {
             callManager.refreshAccessibilityStatus()
         }
