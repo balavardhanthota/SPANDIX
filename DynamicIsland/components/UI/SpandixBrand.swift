@@ -93,9 +93,18 @@ struct SpandixIdleClosedView: View {
     let batteryLevel: Int
     let isCharging: Bool
     let isLowPowerMode: Bool
+    let showDate: Bool
+    let showTime: Bool
+    let showBattery: Bool
+    let showPlayButton: Bool
+    let lastPlayedTitle: String?
+    let lastPlayedArtwork: NSImage?
+    let onPlayLastPlayed: (() -> Void)?
+    let onPlayControlHover: ((Bool) -> Void)?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var pulsePhase = false
+    @State private var isPlayButtonHovered = false
 
     private static let clockFormatter: DateFormatter = {
         let formatter = DateFormatter()
@@ -103,16 +112,31 @@ struct SpandixIdleClosedView: View {
         return formatter
     }()
 
+    private static let dateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "d MMM"
+        return formatter
+    }()
+
     private var batteryTint: Color {
         if isCharging { return .green }
         if isLowPowerMode { return .yellow }
         if batteryLevel <= 20 { return .red }
-        return SpandixBrand.Colors.softWhite.opacity(0.88)
+        return SpandixBrand.Colors.softWhite.opacity(0.9)
+    }
+
+    private var hasLastPlayedTrack: Bool {
+        guard let lastPlayedTitle else { return false }
+        return !lastPlayedTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private var displaysPlayButton: Bool {
+        (showPlayButton || style == .lastPlayed) && hasLastPlayedTrack && onPlayLastPlayed != nil
     }
 
     private var centerSpacerWidth: CGFloat {
         if isDynamicIslandMode && !hasPhysicalNotch {
-            return max(18, min(42, closedNotchWidth - 110))
+            return max(16, min(36, closedNotchWidth - 118))
         }
         return max(76, closedNotchWidth - 16)
     }
@@ -124,7 +148,7 @@ struct SpandixIdleClosedView: View {
     var body: some View {
         HStack(spacing: 8) {
             leadingWing
-                .frame(minWidth: 34, alignment: .leading)
+                .frame(minWidth: displaysPlayButton ? 44 : 34, alignment: .leading)
 
             Rectangle()
                 .fill(.clear)
@@ -144,33 +168,94 @@ struct SpandixIdleClosedView: View {
     }
 
     private var leadingWing: some View {
-        HStack(spacing: 4) {
-            SpandixMarkView(size: min(17, max(13, closedHeight * 0.48)))
-                .scaleEffect(reduceMotion ? 1.0 : (isHovering ? 1.08 : (pulsePhase ? 1.04 : 0.96)))
-                .opacity(isHovering ? 1.0 : (pulsePhase ? 0.98 : 0.84))
-                .shadow(
-                    color: SpandixBrand.Colors.electricBlue.opacity(isHovering ? 0.55 : 0.25),
-                    radius: isHovering ? 5 : 2
-                )
+        HStack(spacing: 6) {
+            if displaysPlayButton, let onPlayLastPlayed {
+                Button(action: onPlayLastPlayed) {
+                    ZStack {
+                        if let lastPlayedArtwork {
+                            Image(nsImage: lastPlayedArtwork)
+                                .resizable()
+                                .aspectRatio(contentMode: .fill)
+                                .frame(width: min(21, max(16, closedHeight * 0.58)), height: min(21, max(16, closedHeight * 0.58)))
+                                .clipShape(Circle())
+                                .overlay {
+                                    Circle()
+                                        .fill(Color.black.opacity(isPlayButtonHovered ? 0.45 : 0.34))
+                                }
+                        } else {
+                            Circle()
+                                .fill(SpandixBrand.Colors.electricBlue.opacity(isPlayButtonHovered ? 0.35 : 0.22))
+                                .frame(width: min(21, max(16, closedHeight * 0.58)), height: min(21, max(16, closedHeight * 0.58)))
+                        }
+
+                        Image(systemName: "play.fill")
+                            .font(.system(size: 8.5, weight: .bold))
+                            .foregroundStyle(.white)
+                            .offset(x: 0.5)
+                    }
+                    .overlay {
+                        Circle()
+                            .stroke(Color.white.opacity(isPlayButtonHovered ? 0.55 : 0.2), lineWidth: 0.75)
+                    }
+                    .scaleEffect(isPlayButtonHovered ? 1.08 : 1.0)
+                }
+                .buttonStyle(.plain)
+                .help(lastPlayedTitle.map { "Play \($0)" } ?? "Play Last Track")
+                .accessibilityLabel("Play last played track")
+                .onHover { hovering in
+                    withAnimation(.smooth(duration: 0.14)) {
+                        isPlayButtonHovered = hovering
+                    }
+                    onPlayControlHover?(hovering)
+                }
+            } else {
+                SpandixMarkView(size: min(17, max(13, closedHeight * 0.48)))
+                    .scaleEffect(reduceMotion ? 1.0 : (isHovering ? 1.08 : (pulsePhase ? 1.04 : 0.96)))
+                    .opacity(isHovering ? 1.0 : (pulsePhase ? 0.98 : 0.84))
+                    .shadow(
+                        color: SpandixBrand.Colors.electricBlue.opacity(isHovering ? 0.55 : 0.25),
+                        radius: isHovering ? 5 : 2
+                    )
+            }
+
+            if showDate && style != .lastPlayed {
+                TimelineView(.periodic(from: .now, by: 60)) { context in
+                    Text(Self.dateFormatter.string(from: context.date))
+                        .font(.system(size: 10, weight: .medium, design: .rounded))
+                        .foregroundStyle(SpandixBrand.Colors.softWhite.opacity(0.74))
+                        .lineLimit(1)
+                }
+            } else if style == .lastPlayed, let lastPlayedTitle, !lastPlayedTitle.isEmpty {
+                Text(lastPlayedTitle)
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(SpandixBrand.Colors.softWhite.opacity(0.86))
+                    .lineLimit(1)
+                    .frame(maxWidth: 74, alignment: .leading)
+            }
         }
     }
 
     @ViewBuilder
     private var trailingWing: some View {
-        switch style {
-        case .timeAndBattery:
-            HStack(spacing: 5) {
+        HStack(spacing: 5) {
+            if style == .spandixPulse {
+                SpandixAmbientBars(isActive: isHovering, reduceMotion: reduceMotion)
+            }
+
+            if showTime {
                 TimelineView(.periodic(from: .now, by: 30)) { context in
                     Text(Self.clockFormatter.string(from: context.date))
-                        .font(.system(size: 11, weight: .semibold, design: .rounded).monospacedDigit())
+                        .font(.system(size: 10.5, weight: .semibold, design: .rounded).monospacedDigit())
                         .foregroundStyle(SpandixBrand.Colors.softWhite.opacity(0.92))
                 }
+            }
+
+            if showBattery {
                 compactBatteryBadge
             }
-        default:
-            HStack(spacing: 5) {
+
+            if !showTime && !showBattery && style != .spandixPulse {
                 SpandixAmbientBars(isActive: isHovering, reduceMotion: reduceMotion)
-                compactBatteryBadge
             }
         }
     }

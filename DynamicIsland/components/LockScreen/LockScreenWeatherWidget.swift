@@ -43,6 +43,7 @@ struct LockScreenWeatherWidget: View {
 	@Default(.lockScreenReminderChipStyle) private var lockScreenReminderChipStyle
 	@Default(.reminderSneakPeekDuration) private var reminderSneakPeekDuration
 	@Default(.lockScreenWidgetAppearance) private var appearance
+	@Default(.lockScreenCompactStatusLayout) private var compactStatusLayout
 
 	@State private var currentTime = Date()
 	@State private var calendarRowVisible: Bool = false
@@ -478,7 +479,10 @@ struct LockScreenWeatherWidget: View {
 
 	private var isInline: Bool { snapshot.widgetStyle == .inline }
 	private var stackAlignment: VerticalAlignment { isInline ? .firstTextBaseline : .top }
-	private var stackSpacing: CGFloat { isInline ? 14 : 22 }
+	private var stackSpacing: CGFloat {
+		let base: CGFloat = isInline ? 14 : 22
+		return compactStatusLayout ? max(8, base - 6) : base
+	}
 	private var mainRowAlignment: Alignment {
 		if isInline {
 			return shouldCombineFocusAndCalendar ? .center : .leading
@@ -487,9 +491,15 @@ struct LockScreenWeatherWidget: View {
 	}
 	private var secondaryRowAlignment: Alignment { .center }
 	private var focusRowAlignment: Alignment { .center }
-	private var gaugeDiameter: CGFloat { 64 }
-	private var topPadding: CGFloat { isInline ? 6 : 22 }
-	private var bottomPadding: CGFloat { isInline ? 6 : 10 }
+	private var gaugeDiameter: CGFloat { compactStatusLayout ? 56 : 64 }
+	private var topPadding: CGFloat {
+		let base: CGFloat = isInline ? 6 : 22
+		return compactStatusLayout ? max(2, base - 4) : base
+	}
+	private var bottomPadding: CGFloat {
+		let base: CGFloat = isInline ? 6 : 10
+		return compactStatusLayout ? max(2, base - 4) : base
+	}
 
 	private var monochromeGaugeTint: Color {
 		appearance.primary(opacity: 0.9)

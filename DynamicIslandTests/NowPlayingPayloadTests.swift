@@ -143,6 +143,28 @@ final class NowPlayingPayloadTests: XCTestCase {
             album: "",
             duration: 0
         ))
+        XCTAssertTrue(NowPlayingFilter.shouldIgnore(
+            bundleIdentifier: "net.whatsapp.WhatsApp.ServiceExtension",
+            title: "Alert",
+            artist: "",
+            album: "",
+            duration: 0
+        ))
+        XCTAssertTrue(NowPlayingFilter.shouldIgnore(
+            bundleIdentifier: "com.google.antigravity.helper",
+            title: "Ping",
+            artist: "",
+            album: "",
+            duration: 0
+        ))
+        XCTAssertTrue(NowPlayingFilter.shouldIgnore(
+            bundleIdentifier: "com.apple.Safari",
+            title: "",
+            artist: "",
+            album: "",
+            duration: 0,
+            isPlaying: true
+        ))
     }
 
     func testNowPlayingFilterPreservesDedicatedPlayersAndRealBrowserMusic() {

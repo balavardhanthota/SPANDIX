@@ -108,6 +108,11 @@ class LockScreenPanelManager {
             return
         }
 
+        if Defaults[.lockScreenAutoHideWhenPaused] && !MusicManager.shared.isPlaying {
+            hidePanel()
+            return
+        }
+
         guard let screen = currentScreen() else {
             print("[\(timestamp())] LockScreenPanelManager: no main screen available")
             return

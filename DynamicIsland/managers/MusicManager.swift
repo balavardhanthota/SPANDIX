@@ -1038,6 +1038,17 @@ class MusicManager: ObservableObject {
             self.videoArtworkURL = state.liveArtworkURL
         }
 
+        let incomingHasNoMetadata = state.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && state.artist.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && state.album.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+
+        if incomingHasNoMetadata && !state.isPlaying && hasActiveSession {
+            if self.isPlaying {
+                applyPlayState(false, animation: .smooth)
+            }
+            return
+        }
+
         if state.title != self.songTitle {
             self.songTitle = state.title
         }

@@ -123,6 +123,16 @@ struct ContentView: View {
     @Default(.edgeLightStyle) var edgeLightStyle
     @Default(.edgeLightIntensity) var edgeLightIntensity
     @Default(.edgeLightsOnlyWhenActive) var edgeLightsOnlyWhenActive
+    @Default(.enableNotchGlossy) var enableNotchGlossy
+    @Default(.enableNotchLiquidGlass) var enableNotchLiquidGlass
+    @Default(.notchGlassTransparency) var notchGlassTransparency
+    @Default(.notchGlassDepth) var notchGlassDepth
+    @Default(.notchGlassMaskEnabled) var notchGlassMaskEnabled
+    @Default(.notchGlassMaskMode) var notchGlassMaskMode
+    @Default(.idleShowDate) var idleShowDate
+    @Default(.idleShowTime) var idleShowTime
+    @Default(.idleShowBattery) var idleShowBattery
+    @Default(.idleShowPlayButton) var idleShowPlayButton
     @Default(.enableSystemHUD) var enableSystemHUD
     @Default(.enableVolumeHUD) var enableVolumeHUD
     @Default(.enableBrightnessHUD) var enableBrightnessHUD
@@ -245,6 +255,7 @@ struct ContentView: View {
     @State private var retainedHoverExitWatchdogTask: Task<Void, Never>?
     @State private var retainedHoverExitWatchdogGeneration: Int = 0
     @State private var isHoveringClosedMusicWaveformControl: Bool = false
+    @State private var isHoveringClosedIdlePlayControl: Bool = false
 
     @State private var gestureProgress: CGFloat = .zero
     @State private var skipGestureActiveDirection: MusicManager.SkipDirection?
@@ -779,29 +790,167 @@ struct ContentView: View {
         }
     }
 
-    /// The notch's opaque black surface (plus the anti-gap fill above it) with
-    /// the notch shadow. Laid out in the same frame as the clipped content.
-    private var notchSilhouette: some View {
-        resolvedClipShape
-            .fill(.black)
-            .overlay {
-                edgeLightsOverlay
-            }
-            .padding(.top, isIslandMode ? 0 : notchTopScreenBleedAmount)
-            .overlay(alignment: .top) {
-                if !isIslandMode {
-                    Rectangle()
-                        .fill(.black)
-                        .frame(height: notchTopScreenBleedAmount)
-                }
-            }
-            .compositingGroup()
-            .shadow(
-                color: isNotchShadowVisible ? .black.opacity(0.6) : .clear,
-                // A clear shadow still rasterizes and blurs the silhouette on
-                // every frame; zero radius lets SwiftUI skip the blur pass.
-                radius: isNotchShadowVisible ? (Defaults[.cornerRadiusScaling] ? 10 : 5) : 0
+    private var resolvedGlassCornerRadius: CGFloat {
+        if isIslandMode {
+            return resolvedDynamicIslandPillCornerRadius(
+                isOpen: vm.notchState == .open,
+                closedHeight: vm.closedNotchSize.height,
+                pillStyle: dynamicIslandPillStyle
             )
+        }
+        return (vm.notchState == .open && Defaults[.cornerRadiusScaling])
+            ? activeCornerRadiusInsets.opened.bottom
+            : activeCornerRadiusInsets.closed.bottom
+    }
+
+    private var darkGlassTintOpacity: Double {
+        guard enableNotchLiquidGlass else { return 1.0 }
+        let clamped = min(max(notchGlassTransparency, 0.0), 0.92)
+        return max(0.08, 1.0 - clamped * 0.88)
+    }
+
+    @ViewBuilder
+    private var notchGlassBackdropLayer: some View {
+        if enableNotchLiquidGlass {
+            if #available(macOS 26.0, *) {
+                LiquidGlassBackground(
+                    variant: LiquidGlassVariant.clamped(notchGlassDepth),
+                    cornerRadius: resolvedGlassCornerRadius
+                ) {
+                    Color.clear
+                }
+                .clipShape(resolvedClipShape)
+                .allowsHitTesting(false)
+            } else {
+                resolvedClipShape
+                    .fill(.ultraThinMaterial)
+                    .allowsHitTesting(false)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var notchGlassMaskOverlay: some View {
+        if enableNotchLiquidGlass && notchGlassMaskEnabled {
+            switch notchGlassMaskMode {
+            case .legibilityVignette:
+                resolvedClipShape
+                    .fill(
+                        LinearGradient(
+                            colors: [
+                                Color.black.opacity(0.30),
+                                Color.black.opacity(0.08),
+                                Color.black.opacity(0.32)
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                    .allowsHitTesting(false)
+            case .cleanCurve:
+                EmptyView()
+            case .spandixTint:
+                resolvedClipShape
+                    .fill(
+                        LinearGradient(
+                            colors: [
+                                SpandixBrand.Colors.deepCharcoal.opacity(0.34),
+                                SpandixBrand.Colors.electricBlue.opacity(0.11),
+                                SpandixBrand.Colors.indigoPulse.opacity(0.14)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                    .allowsHitTesting(false)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var notchGlossyOverlay: some View {
+        if enableNotchGlossy {
+            ZStack {
+                resolvedClipShape
+                    .fill(
+                        LinearGradient(
+                            colors: [
+                                Color.white.opacity(enableNotchLiquidGlass ? 0.16 : 0.09),
+                                Color.white.opacity(0.025),
+                                Color.clear
+                            ],
+                            startPoint: .top,
+                            endPoint: UnitPoint(x: 0.5, y: 0.48)
+                        )
+                    )
+                resolvedClipShape
+                    .stroke(
+                        LinearGradient(
+                            colors: [
+                                Color.white.opacity(isHovering ? 0.34 : 0.22),
+                                Color.white.opacity(0.07),
+                                Color.clear
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 1.0
+                    )
+                    .mask {
+                        if isIslandMode && (isNonNotchScreen || pillTopOffset > 0) {
+                            Rectangle()
+                        } else {
+                            VStack(spacing: 0) {
+                                Color.clear.frame(height: 1.5)
+                                Color.white
+                            }
+                        }
+                    }
+            }
+            .clipShape(resolvedClipShape)
+            .allowsHitTesting(false)
+        }
+    }
+
+    /// The notch's opaque or liquid-glass surface (plus anti-gap fill above it) with
+    /// glossy finish, mask, edge lights, and shadow.
+    private var notchSilhouette: some View {
+        ZStack {
+            notchGlassBackdropLayer
+
+            resolvedClipShape
+                .fill(.black.opacity(darkGlassTintOpacity))
+
+            notchGlassMaskOverlay
+
+            // Keep physical camera cutout region grounded on notched displays when closed.
+            if enableNotchLiquidGlass && !isNonNotchScreen && vm.notchState == .closed {
+                Rectangle()
+                    .fill(Color.black.opacity(0.92))
+                    .frame(width: max(0, vm.closedNotchSize.width - 18))
+                    .clipShape(resolvedClipShape)
+                    .allowsHitTesting(false)
+            }
+
+            notchGlossyOverlay
+
+            edgeLightsOverlay
+        }
+        .padding(.top, isIslandMode ? 0 : notchTopScreenBleedAmount)
+        .overlay(alignment: .top) {
+            if !isIslandMode {
+                Rectangle()
+                    .fill(.black.opacity(darkGlassTintOpacity))
+                    .frame(height: notchTopScreenBleedAmount)
+            }
+        }
+        .compositingGroup()
+        .shadow(
+            color: isNotchShadowVisible ? .black.opacity(0.6) : .clear,
+            // A clear shadow still rasterizes and blurs the silhouette on
+            // every frame; zero radius lets SwiftUI skip the blur pass.
+            radius: isNotchShadowVisible ? (Defaults[.cornerRadiusScaling] ? 10 : 5) : 0
+        )
     }
 
     private var mainLayoutBase: some View {
@@ -852,27 +1001,27 @@ struct ContentView: View {
         let speed = notchAnimationSpeed.isFinite ? min(max(notchAnimationSpeed, 1), 2) : 1
         return mainLayoutBase
             .conditionalModifier(!useModernCloseAnimation) { view in
-                let hoverAnimation = reduceMotion ? Animation.easeOut(duration: 0.15) : Animation.bouncy.speed(1.2 * speed)
-                let notchStateAnimation = reduceMotion ? Animation.easeOut(duration: 0.15) : Animation.spring(response: 0.42, dampingFraction: 1.0, blendDuration: 0).speed(speed)
+                let hoverAnimation = reduceMotion ? Animation.easeOut(duration: 0.12) : Animation.interactiveSpring(response: 0.30, dampingFraction: 0.84).speed(speed)
+                let notchStateAnimation = reduceMotion ? Animation.easeOut(duration: 0.14) : Animation.spring(response: 0.36, dampingFraction: 0.90, blendDuration: 0.06).speed(speed)
                 return view
                     .animation(hoverAnimation, value: isHovering)
                     .animation(notchStateAnimation, value: vm.notchState)
-                    .animation(.smooth(duration: 0.22), value: dynamicNotchSize.width)
-                    .animation(.smooth(duration: 0.22), value: dynamicNotchSize.height)
-                    .animation(.smooth, value: gestureProgress)
-                    .transition(.blurReplace.animation(reduceMotion ? .easeOut(duration: 0.15) : .interactiveSpring(dampingFraction: 1.2).speed(speed)))
+                    .animation(.smooth(duration: 0.18), value: dynamicNotchSize.width)
+                    .animation(.smooth(duration: 0.18), value: dynamicNotchSize.height)
+                    .animation(.smooth(duration: 0.18), value: gestureProgress)
+                    .transition(.blurReplace.animation(reduceMotion ? .easeOut(duration: 0.14) : .interactiveSpring(response: 0.32, dampingFraction: 0.88).speed(speed)))
             }
             .conditionalModifier(useModernCloseAnimation) { view in
-                let hoverAnimation = reduceMotion ? Animation.easeOut(duration: 0.15) : Animation.bouncy.speed(1.2 * speed)
-                let openAnimation = reduceMotion ? Animation.easeOut(duration: 0.15) : Animation.spring(response: 0.42, dampingFraction: 1.0, blendDuration: 0).speed(speed)
-                let closeAnimation = reduceMotion ? Animation.easeOut(duration: 0.15) : Animation.spring(response: 0.45, dampingFraction: 1.0, blendDuration: 0).speed(speed)
+                let hoverAnimation = reduceMotion ? Animation.easeOut(duration: 0.12) : Animation.interactiveSpring(response: 0.30, dampingFraction: 0.84).speed(speed)
+                let openAnimation = reduceMotion ? Animation.easeOut(duration: 0.14) : Animation.spring(response: 0.36, dampingFraction: 0.90, blendDuration: 0.06).speed(speed)
+                let closeAnimation = reduceMotion ? Animation.easeOut(duration: 0.14) : Animation.spring(response: 0.39, dampingFraction: 0.92, blendDuration: 0.06).speed(speed)
                 let notchAnimation = vm.notchState == .open ? openAnimation : closeAnimation
                 return view
                     .animation(hoverAnimation, value: isHovering)
                     .animation(notchAnimation, value: vm.notchState)
-                    .animation(.smooth(duration: 0.22), value: dynamicNotchSize.width)
-                    .animation(.smooth(duration: 0.22), value: dynamicNotchSize.height)
-                    .animation(.smooth, value: gestureProgress)
+                    .animation(.smooth(duration: 0.18), value: dynamicNotchSize.width)
+                    .animation(.smooth(duration: 0.18), value: dynamicNotchSize.height)
+                    .animation(.smooth(duration: 0.18), value: gestureProgress)
             }
             .conditionalModifier(interactionsEnabled) { view in
                 view
@@ -884,6 +1033,9 @@ struct ContentView: View {
                         closedView.onTapGesture {
                             guard !isConnectivityHUDVisible else { return }
                             guard !closedNotchInteractionLocked else { return }
+                            if handleClosedIdlePlayTapIfNeeded() {
+                                return
+                            }
                             if handleClosedMusicWaveformTapIfNeeded() {
                                 return
                             }
@@ -952,6 +1104,7 @@ struct ContentView: View {
                 }
                 if newState != .closed {
                     isHoveringClosedMusicWaveformControl = false
+                    isHoveringClosedIdlePlayControl = false
                 }
                 if newState == .closed {
                     removeStickyTerminalClickMonitor()
@@ -1469,7 +1622,7 @@ struct ContentView: View {
                               : closedIdleStyle
                           if !isCurrentScreenExpansionVisible && vm.notchState == .closed && (!musicManager.isPlaying && musicManager.isPlayerIdle) && resolvedIdleStyle == .customAnimation && !vm.hideOnClosed {
                               DynamicIslandFaceAnimation().animation(.interactiveSpring, value: musicManager.isPlayerIdle)
-                          } else if !isCurrentScreenExpansionVisible && vm.notchState == .closed && (!musicManager.isPlaying && musicManager.isPlayerIdle) && (resolvedIdleStyle == .spandixPulse || resolvedIdleStyle == .timeAndBattery) && !vm.hideOnClosed && !lockScreenManager.isLocked {
+                          } else if !isCurrentScreenExpansionVisible && vm.notchState == .closed && (!musicManager.isPlaying && musicManager.isPlayerIdle) && (resolvedIdleStyle == .spandixPulse || resolvedIdleStyle == .lastPlayed || resolvedIdleStyle == .timeAndBattery) && !vm.hideOnClosed && !lockScreenManager.isLocked {
                               SpandixIdleClosedView(
                                   style: resolvedIdleStyle,
                                   closedNotchWidth: vm.closedNotchSize.width,
@@ -1479,7 +1632,22 @@ struct ContentView: View {
                                   hasPhysicalNotch: !isNonNotchScreen,
                                   batteryLevel: Int(batteryModel.levelBattery.rounded()),
                                   isCharging: batteryModel.isCharging || batteryModel.isPluggedIn,
-                                  isLowPowerMode: batteryModel.isInLowPowerMode
+                                  isLowPowerMode: batteryModel.isInLowPowerMode,
+                                  showDate: idleShowDate,
+                                  showTime: idleShowTime,
+                                  showBattery: idleShowBattery,
+                                  showPlayButton: idleShowPlayButton,
+                                  lastPlayedTitle: musicManager.hasActiveSession ? musicManager.songTitle : nil,
+                                  lastPlayedArtwork: musicManager.hasActiveSession ? musicManager.albumArt : nil,
+                                  onPlayLastPlayed: {
+                                      if Defaults[.enableHaptics] {
+                                          triggerHapticIfAllowed()
+                                      }
+                                      musicManager.play()
+                                  },
+                                  onPlayControlHover: { hovering in
+                                      isHoveringClosedIdlePlayControl = hovering
+                                  }
                               )
                               .preference(key: ClosedWingsGatherableKey.self, value: true)
                               .transition(.opacity.animation(.smooth(duration: 0.2)))
@@ -2486,6 +2654,19 @@ struct ContentView: View {
             && !coordinator.firstLaunch
     }
 
+    private func handleClosedIdlePlayTapIfNeeded() -> Bool {
+        guard vm.notchState == .closed,
+              isHoveringClosedIdlePlayControl,
+              musicManager.hasActiveSession else {
+            return false
+        }
+        if Defaults[.enableHaptics] {
+            triggerHapticIfAllowed()
+        }
+        musicManager.play()
+        return true
+    }
+
     private func handleClosedMusicWaveformTapIfNeeded() -> Bool {
         guard shouldShowClosedMusicWaveformPlayPauseOverlay(for: nil),
               isHoveringClosedMusicWaveformControl else {
@@ -2539,6 +2720,7 @@ struct ContentView: View {
         clearMusicControlVisibilityDeadline()
         musicControlSuppressionTask?.cancel()
         isHoveringClosedMusicWaveformControl = false
+        isHoveringClosedIdlePlayControl = false
     }
 
     private func startHiddenEdgeHoverPolling() {
@@ -2643,6 +2825,7 @@ struct ContentView: View {
                 guard !self.closedNotchInteractionLocked else { return }
                 guard !self.coordinator.isHoverOpenSuppressed else { return }
                 guard self.isHovering else { return }
+                guard !self.handleClosedIdlePlayTapIfNeeded() else { return }
                 guard !self.handleClosedMusicWaveformTapIfNeeded() else { return }
                 if Defaults[.enableHaptics] {
                     self.triggerHapticIfAllowed()
@@ -2743,6 +2926,9 @@ struct ContentView: View {
                 withAnimation(.smooth(duration: 0.16)) {
                     isHoveringClosedMusicWaveformControl = false
                 }
+            }
+            if isHoveringClosedIdlePlayControl {
+                isHoveringClosedIdlePlayControl = false
             }
         }
 

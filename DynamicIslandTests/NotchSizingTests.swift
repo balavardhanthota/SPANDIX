@@ -166,8 +166,20 @@ final class NotchSizingTests: XCTestCase {
 
     func testClosedIdleStyleAndDynamicIslandZeroTopMargin() {
         XCTAssertEqual(Defaults.Keys.closedIdleStyle.defaultValue, .spandixPulse)
-        XCTAssertEqual(ClosedIdleStyle.allCases, [.spandixPulse, .timeAndBattery, .customAnimation, .hidden])
+        XCTAssertEqual(
+            ClosedIdleStyle.allCases,
+            [.spandixPulse, .lastPlayed, .timeAndBattery, .customAnimation, .hidden]
+        )
         XCTAssertTrue(Defaults.Keys.dynamicIslandHugNotch.defaultValue)
+        XCTAssertTrue(Defaults.Keys.enableNotchGlossy.defaultValue)
+        XCTAssertTrue(Defaults.Keys.enableNotchLiquidGlass.defaultValue)
+        XCTAssertEqual(Defaults.Keys.notchGlassMaskMode.defaultValue, .legibilityVignette)
+        XCTAssertTrue(Defaults.Keys.idleShowDate.defaultValue)
+        XCTAssertTrue(Defaults.Keys.idleShowTime.defaultValue)
+        XCTAssertTrue(Defaults.Keys.idleShowBattery.defaultValue)
+        XCTAssertTrue(Defaults.Keys.idleShowPlayButton.defaultValue)
+        XCTAssertTrue(Defaults.Keys.lockScreenShowsGlossyRim.defaultValue)
+        XCTAssertTrue(Defaults.Keys.lockScreenShowPlaybackProgress.defaultValue)
 
         let originalMargin = Defaults[.dynamicIslandTopMargin]
         defer { Defaults[.dynamicIslandTopMargin] = originalMargin }

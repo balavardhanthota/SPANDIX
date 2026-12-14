@@ -85,6 +85,10 @@ struct LockScreenMusicPanel: View {
     @Default(.lockScreenKeepAlbumArtVisibleDuringFullscreenArtwork) private var keepAlbumArtVisibleDuringFullscreenArtwork
     @Default(.lockScreenMusicFullscreenVideoArtwork) private var fullscreenVideoArtwork
     @Default(.lockScreenWidgetAppearance) private var widgetAppearance
+    @Default(.lockScreenShowsGlossyRim) private var showGlossyRim
+    @Default(.lockScreenPanelGlassOpacity) private var panelGlassOpacity
+    @Default(.lockScreenShowPlaybackProgress) private var showPlaybackProgress
+    @Default(.lockScreenShowTrackArtist) private var showTrackArtist
 
     init(animator: LockScreenPanelAnimator) {
         _animator = ObservedObject(wrappedValue: animator)
@@ -307,6 +311,23 @@ struct LockScreenMusicPanel: View {
         .frame(width: currentSize.width, height: currentSize.height, alignment: .topLeading)
         .clipShape(RoundedRectangle(cornerRadius: panelCornerRadius, style: .continuous))
         .overlay {
+            if showGlossyRim && !usesSpotifyCanvasFallbackContentPresentation {
+                RoundedRectangle(cornerRadius: panelCornerRadius, style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: [
+                                Color.white.opacity(usesLiquidGlass ? 0.14 : 0.08),
+                                Color.white.opacity(0.02),
+                                Color.clear
+                            ],
+                            startPoint: .top,
+                            endPoint: UnitPoint(x: 0.5, y: 0.45)
+                        )
+                    )
+                    .allowsHitTesting(false)
+            }
+        }
+        .overlay {
             if showPanelBorder && !usesSpotifyCanvasFallbackContentPresentation {
                 panelBorderOverlay
             }
@@ -436,9 +457,11 @@ struct LockScreenMusicPanel: View {
     private var collapsedLayout: some View {
         VStack(spacing: 12) {
             collapsedHeader
-            progressBar
-                .padding(.top, 4)
-                .frame(maxWidth: .infinity)
+            if showPlaybackProgress {
+                progressBar
+                    .padding(.top, 4)
+                    .frame(maxWidth: .infinity)
+            }
             playbackControls(alignment: .center)
                 .padding(.top, 4)
         }
@@ -449,9 +472,11 @@ struct LockScreenMusicPanel: View {
             if hidesInlineArtworkForSpotifyCanvasFallback {
                 VStack(alignment: .leading, spacing: 20) {
                     expandedHeader
-                    progressBar
-                        .padding(.top, 10)
-                        .frame(maxWidth: .infinity)
+                    if showPlaybackProgress {
+                        progressBar
+                            .padding(.top, 10)
+                            .frame(maxWidth: .infinity)
+                    }
                     playbackControls(alignment: .leading)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -462,8 +487,10 @@ struct LockScreenMusicPanel: View {
 
                     VStack(alignment: .leading, spacing: expandedColumnSpacing) {
                         expandedHeader
-                        progressBar
-                            .frame(maxWidth: .infinity)
+                        if showPlaybackProgress {
+                            progressBar
+                                .frame(maxWidth: .infinity)
+                        }
                         playbackControls(alignment: .leading)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
@@ -508,10 +535,12 @@ struct LockScreenMusicPanel: View {
                         badgeCornerRadius: 4
                     )
 
-                    Text(musicManager.artistName.isEmpty ? String(localized: "Unknown Artist") : musicManager.artistName)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(artistLabelColor(factor: 0.6))
-                        .lineLimit(1)
+                    if showTrackArtist {
+                        Text(musicManager.artistName.isEmpty ? String(localized: "Unknown Artist") : musicManager.artistName)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundColor(artistLabelColor(factor: 0.6))
+                            .lineLimit(1)
+                    }
                 }
                 .frame(width: geo.size.width, height: geo.size.height, alignment: .leading)
             }
@@ -546,10 +575,12 @@ struct LockScreenMusicPanel: View {
                         badgeCornerRadius: 5
                     )
 
-                    Text(musicManager.artistName.isEmpty ? String(localized: "Unknown Artist") : musicManager.artistName)
-                        .font(.system(size: 15, weight: .medium))
-                        .foregroundColor(artistLabelColor(factor: 0.7))
-                        .lineLimit(2)
+                    if showTrackArtist {
+                        Text(musicManager.artistName.isEmpty ? String(localized: "Unknown Artist") : musicManager.artistName)
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundColor(artistLabelColor(factor: 0.7))
+                            .lineLimit(2)
+                    }
                 }
                 .frame(width: geo.size.width, height: geo.size.height, alignment: .leading)
             }
@@ -1580,8 +1611,9 @@ struct LockScreenMusicPanel: View {
     }
 
     private var opaquePanelBackground: some View {
-        RoundedRectangle(cornerRadius: panelCornerRadius)
-            .fill(widgetAppearance.usesLightGlyphs ? Color.black.opacity(0.45) : Color.white.opacity(0.55))
+        let clampedOpacity = min(max(panelGlassOpacity, 0.15), 0.90)
+        return RoundedRectangle(cornerRadius: panelCornerRadius)
+            .fill(widgetAppearance.usesLightGlyphs ? Color.black.opacity(clampedOpacity) : Color.white.opacity(clampedOpacity))
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .allowsHitTesting(false)
             .accessibilityHidden(true)

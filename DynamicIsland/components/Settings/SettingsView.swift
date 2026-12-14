@@ -5180,6 +5180,16 @@ struct Appearance: View {
     @Default(.edgeLightStyle) private var edgeLightStyle
     @Default(.edgeLightIntensity) private var edgeLightIntensity
     @Default(.edgeLightsOnlyWhenActive) private var edgeLightsOnlyWhenActive
+    @Default(.enableNotchGlossy) private var enableNotchGlossy
+    @Default(.enableNotchLiquidGlass) private var enableNotchLiquidGlass
+    @Default(.notchGlassTransparency) private var notchGlassTransparency
+    @Default(.notchGlassDepth) private var notchGlassDepth
+    @Default(.notchGlassMaskEnabled) private var notchGlassMaskEnabled
+    @Default(.notchGlassMaskMode) private var notchGlassMaskMode
+    @Default(.idleShowDate) private var idleShowDate
+    @Default(.idleShowTime) private var idleShowTime
+    @Default(.idleShowBattery) private var idleShowBattery
+    @Default(.idleShowPlayButton) private var idleShowPlayButton
     @Default(.tabBarPosition) private var tabBarPosition
     @State private var selectedListVisualizer: CustomVisualizer? = nil
 
@@ -5338,6 +5348,60 @@ struct Appearance: View {
                 Text("Edge lights")
             } footer: {
                 Text("Adds a subtle luminous border glow around the curved notch and Dynamic Island pill edges.")
+            }
+
+            Section {
+                Toggle("Enable Glossy highlight", isOn: $enableNotchGlossy)
+                    .settingsHighlight(id: highlightID("Glossy highlight"))
+                Toggle("Enable Liquid Glass surface", isOn: $enableNotchLiquidGlass)
+                    .settingsHighlight(id: highlightID("Liquid Glass surface"))
+
+                if enableNotchLiquidGlass {
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            Text("Glassy transparency")
+                            Spacer()
+                            Text("\(Int((notchGlassTransparency * 100).rounded()))%")
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                        }
+                        Slider(value: $notchGlassTransparency, in: 0.0...0.92, step: 0.04)
+                    }
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            Text("Glassy depth")
+                            Spacer()
+                            Text("Level \(notchGlassDepth)")
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                        }
+                        Slider(
+                            value: Binding(
+                                get: { Double(notchGlassDepth) },
+                                set: { notchGlassDepth = min(max(Int($0.rounded()), 0), 19) }
+                            ),
+                            in: 0...19,
+                            step: 1
+                        )
+                    }
+
+                    Toggle("Mask glassy", isOn: $notchGlassMaskEnabled)
+                    if notchGlassMaskEnabled {
+                        Picker("Glass mask style", selection: $notchGlassMaskMode) {
+                            ForEach(NotchGlassMaskMode.allCases) { mode in
+                                Text(mode.localizedName).tag(mode)
+                            }
+                        }
+                        Text(notchGlassMaskMode.description)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            } header: {
+                Text("Glossy & Liquid Glass")
+            } footer: {
+                Text("Applies glossy specular highlights and translucent macOS Liquid Glass to both the Standard Notch and Dynamic Island pill.")
             }
 
             tabBarControls()
@@ -5584,6 +5648,13 @@ struct Appearance: View {
                 Text(closedIdleStyle.description)
                     .font(.caption)
                     .foregroundStyle(.secondary)
+
+                if closedIdleStyle == .spandixPulse || closedIdleStyle == .lastPlayed || closedIdleStyle == .timeAndBattery {
+                    Toggle("Show Play button & last played on pill", isOn: $idleShowPlayButton)
+                    Toggle("Show date in idle", isOn: $idleShowDate)
+                    Toggle("Show time in idle", isOn: $idleShowTime)
+                    Toggle("Show battery % in idle", isOn: $idleShowBattery)
+                }
 
                 Defaults.Toggle(key: .showNotHumanFace) {
                     Text("Idle Animation")
@@ -6590,6 +6661,7 @@ struct LockScreenSettings: View {
     @Default(.lockScreenShowCalendarEventAfterStartEnabled) private var lockScreenShowCalendarEventAfterStartEnabled
     @Default(.lockScreenMusicMergedAirPlayOutput) private var lockScreenMusicMergedAirPlayOutput
     @Default(.lockScreenWidgetAppearance) private var lockScreenWidgetAppearance
+    @Default(.lockScreenPanelGlassOpacity) private var lockScreenPanelGlassOpacity
     @ObservedObject private var musicManager = MusicManager.shared
 
     private var isAppleMusicActive: Bool {
@@ -6857,6 +6929,23 @@ struct LockScreenSettings: View {
                         Text("Hide widgets during screen saver")
                     }
                     .settingsHighlight(id: highlightID("Hide widgets during screen saver"))
+
+                    Defaults.Toggle(key: .lockScreenShowsGlossyRim) {
+                        Text("Glossy highlight rim on panels")
+                    }
+                    Defaults.Toggle(key: .lockScreenCompactStatusLayout) {
+                        Text("Compact lock screen status layout")
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            Text("Panel background opacity")
+                            Spacer()
+                            Text("\(Int((lockScreenPanelGlassOpacity * 100).rounded()))%")
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                        }
+                        Slider(value: $lockScreenPanelGlassOpacity, in: 0.15...0.90, step: 0.05)
+                    }
                 } header: {
                     Text("Appearance")
                 } footer: {
@@ -6868,6 +6957,18 @@ struct LockScreenSettings: View {
                         Text("Show lock screen media panel")
                     }
                     .settingsHighlight(id: highlightID("Show lock screen media panel"))
+                    Defaults.Toggle(key: .lockScreenAutoHideWhenPaused) {
+                        Text("Auto-hide media panel when music is paused")
+                    }
+                    .disabled(!enableLockScreenMediaWidget)
+                    Defaults.Toggle(key: .lockScreenShowPlaybackProgress) {
+                        Text("Show playback progress bar")
+                    }
+                    .disabled(!enableLockScreenMediaWidget)
+                    Defaults.Toggle(key: .lockScreenShowTrackArtist) {
+                        Text("Show artist name")
+                    }
+                    .disabled(!enableLockScreenMediaWidget)
                     Defaults.Toggle(key: .lockScreenShowAppIcon) {
                         Text("Show media app icon")
                     }

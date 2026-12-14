@@ -88,12 +88,48 @@ enum NowPlayingFilter {
         "com.facebook.archon"
     ]
 
+    static let ignoredBundlePrefixes: [String] = [
+        "com.apple.notification",
+        "com.apple.usernotification",
+        "com.apple.mail",
+        "com.apple.ical",
+        "com.apple.reminders",
+        "com.apple.finder",
+        "com.apple.dock",
+        "com.apple.facetime",
+        "com.apple.phone",
+        "com.apple.mobilephone",
+        "com.apple.incallservice",
+        "com.apple.mobilesms",
+        "com.apple.telephonyutilities",
+        "com.apple.avconference",
+        "com.apple.screencontinuity",
+        "net.whatsapp.",
+        "ru.keepcoder.",
+        "org.telegram.",
+        "com.tinyspeck.slack",
+        "com.hnc.discord",
+        "com.microsoft.teams",
+        "com.microsoft.outlook",
+        "us.zoom.",
+        "org.whispersystems.signal",
+        "com.skype.",
+        "com.cisco.webex",
+        "com.webex.",
+        "jp.naver.line",
+        "com.viber.",
+        "com.google.antigravity",
+        "com.todesktop.",
+        "com.microsoft.vscode"
+    ]
+
     static func shouldIgnore(
         bundleIdentifier: String,
         title: String,
         artist: String,
         album: String,
         duration: TimeInterval,
+        isPlaying: Bool? = nil,
         filterEnabled: Bool = true
     ) -> Bool {
         guard filterEnabled else { return false }
@@ -104,7 +140,8 @@ enum NowPlayingFilter {
         let cleanAlbum = album.trimmingCharacters(in: .whitespacesAndNewlines)
 
         if !bundle.isEmpty {
-            if ignoredBundleIdentifiers.contains(bundle) {
+            if ignoredBundleIdentifiers.contains(bundle)
+                || ignoredBundlePrefixes.contains(where: { bundle.hasPrefix($0) }) {
                 return true
             }
             if bundle.contains("notification") || bundle.contains("callservicesd") || bundle.contains("ringtone") {
@@ -116,11 +153,15 @@ enum NowPlayingFilter {
             return false
         }
 
+        if isPlaying == true && cleanTitle.isEmpty && cleanArtist.isEmpty && cleanAlbum.isEmpty {
+            return true
+        }
+
         if duration.isFinite, duration > 0 {
-            if duration <= 6 {
+            if duration <= 8 {
                 return true
             }
-            if duration < 15, cleanArtist.isEmpty, cleanAlbum.isEmpty {
+            if duration < 20, cleanArtist.isEmpty, cleanAlbum.isEmpty {
                 return true
             }
         }
@@ -171,6 +212,7 @@ final class NowPlayingController: ObservableObject, MediaControllerProtocol {
         (title: String, artist: String, album: String, duration: TimeInterval, artworkData: Data?)?
     private var lastRawBundleIdentifier: String = ""
     private var isSuppressingNonMusicSession = false
+    private var transientClearTask: Task<Void, Never>?
 
     // MARK: - Media Remote Functions
     private let mediaRemoteBundle: CFBundle
@@ -473,6 +515,7 @@ final class NowPlayingController: ObservableObject, MediaControllerProtocol {
                     artist: candidateArtist,
                     album: candidateAlbum,
                     duration: candidateDuration,
+                    isPlaying: payload.playing,
                     filterEnabled: Defaults[.ignoreNonMusicNowPlaying]
                 )
 
@@ -480,6 +523,51 @@ final class NowPlayingController: ObservableObject, MediaControllerProtocol {
                 self.isSuppressingNonMusicSession = true
                 return
             }
+
+            let isEmptyMetadataPacket = payload.title == nil
+                && payload.artist == nil
+                && payload.album == nil
+                && payload.artworkData == nil
+
+            // A brief notification chime can take MediaRemote focus and then emit
+            // an empty clear packet ({playing: false, no title}) while the real
+            // music player is still playing. Never wipe an active music track immediately.
+            if !diff && isEmptyMetadataPacket && self.playbackState.isPlaying && !self.playbackState.title.isEmpty {
+                if self.isSuppressingNonMusicSession || incomingBundle == nil || resolvedRawBundle != self.playbackState.bundleIdentifier {
+                    let expectedBundle = self.playbackState.bundleIdentifier
+                    self.transientClearTask?.cancel()
+                    self.transientClearTask = Task { @MainActor [weak self] in
+                        try? await Task.sleep(for: .seconds(1.5))
+                        guard let self, !Task.isCancelled else { return }
+                        let currentBundle = await SystemNowPlayingProbe.currentBundleIdentifier()
+                        let stillRunning = !expectedBundle.isEmpty
+                            && !NSRunningApplication.runningApplications(withBundleIdentifier: expectedBundle).isEmpty
+                        if currentBundle == expectedBundle || (currentBundle == nil && stillRunning) {
+                            return
+                        }
+                        if let currentBundle,
+                           NowPlayingFilter.shouldIgnore(
+                               bundleIdentifier: currentBundle,
+                               title: "",
+                               artist: "",
+                               album: "",
+                               duration: 0,
+                               filterEnabled: Defaults[.ignoreNonMusicNowPlaying]
+                           ) {
+                            return
+                        }
+                        if !stillRunning && currentBundle == nil {
+                            var paused = self.playbackState
+                            paused.isPlaying = false
+                            self.playbackState = paused
+                        }
+                    }
+                    return
+                }
+            }
+
+            self.transientClearTask?.cancel()
+            self.transientClearTask = nil
             self.isSuppressingNonMusicSession = false
 
             var newPlaybackState = PlaybackState(bundleIdentifier: self.playbackState.bundleIdentifier)

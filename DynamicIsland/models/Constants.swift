@@ -1097,6 +1097,18 @@ extension Defaults.Keys {
     static let edgeLightStyle = Key<EdgeLightStyle>("edgeLightStyle", default: .spandix)
     static let edgeLightIntensity = Key<Double>("edgeLightIntensity", default: 0.75)
     static let edgeLightsOnlyWhenActive = Key<Bool>("edgeLightsOnlyWhenActive", default: false)
+    /// Glossy specular highlight & macOS Liquid Glass surface for Notch & Dynamic Island pill.
+    static let enableNotchGlossy = Key<Bool>("enableNotchGlossy", default: true)
+    static let enableNotchLiquidGlass = Key<Bool>("enableNotchLiquidGlass", default: true)
+    static let notchGlassTransparency = Key<Double>("notchGlassTransparency", default: 0.35)
+    static let notchGlassDepth = Key<Int>("notchGlassDepth", default: 11)
+    static let notchGlassMaskEnabled = Key<Bool>("notchGlassMaskEnabled", default: true)
+    static let notchGlassMaskMode = Key<NotchGlassMaskMode>("notchGlassMaskMode", default: .legibilityVignette)
+    /// Modular elements visible in the idle notch / Dynamic Island pill.
+    static let idleShowDate = Key<Bool>("idleShowDate", default: true)
+    static let idleShowTime = Key<Bool>("idleShowTime", default: true)
+    static let idleShowBattery = Key<Bool>("idleShowBattery", default: true)
+    static let idleShowPlayButton = Key<Bool>("idleShowPlayButton", default: true)
     static let notchHeightMode = Key<WindowHeightMode>(
         "notchHeightMode",
         default: WindowHeightMode.matchRealNotchSize
@@ -1259,6 +1271,12 @@ extension Defaults.Keys {
     static let lockScreenMusicFullscreenVideoArtwork = Key<Bool>("lockScreenMusicFullscreenVideoArtwork", default: true)
     static let lockScreenUseArtworkLayoutOverFullscreenCanvas = Key<Bool>("lockScreenShowCenteredAlbumArtOverFullscreenCanvas", default: true)
     static let lockScreenTimerWidgetUsesBlur = Key<Bool>("lockScreenTimerWidgetUsesBlur", default: false)
+    static let lockScreenShowsGlossyRim = Key<Bool>("lockScreenShowsGlossyRim", default: true)
+    static let lockScreenPanelGlassOpacity = Key<Double>("lockScreenPanelGlassOpacity", default: 0.45)
+    static let lockScreenShowPlaybackProgress = Key<Bool>("lockScreenShowPlaybackProgress", default: true)
+    static let lockScreenShowTrackArtist = Key<Bool>("lockScreenShowTrackArtist", default: true)
+    static let lockScreenCompactStatusLayout = Key<Bool>("lockScreenCompactStatusLayout", default: false)
+    static let lockScreenAutoHideWhenPaused = Key<Bool>("lockScreenAutoHideWhenPaused", default: false)
     static let lockScreenReminderChipStyle = Key<LockScreenReminderChipStyle>("lockScreenReminderChipStyle", default: .eventColor)
     static let lockScreenReminderWidgetHorizontalAlignment = Key<String>("lockScreenReminderWidgetHorizontalAlignment", default: "center")
     static let lockScreenReminderWidgetVerticalOffset = Key<Double>("lockScreenReminderWidgetVerticalOffset", default: 0)

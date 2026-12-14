@@ -106,10 +106,42 @@ enum EdgeLightStyle: String, CaseIterable, Defaults.Serializable, Identifiable {
     }
 }
 
+/// Masking modes applied to Liquid Glass on the notch and Dynamic Island pill.
+enum NotchGlassMaskMode: String, CaseIterable, Defaults.Serializable, Identifiable {
+    case legibilityVignette = "legibilityVignette"
+    case cleanCurve = "cleanCurve"
+    case spandixTint = "spandixTint"
+
+    var id: String { rawValue }
+
+    var localizedName: String {
+        switch self {
+        case .legibilityVignette:
+            return String(localized: "Dark Legibility Mask")
+        case .cleanCurve:
+            return String(localized: "Clean Glass Curve")
+        case .spandixTint:
+            return String(localized: "SPANDIX Aurora Mask")
+        }
+    }
+
+    var description: String {
+        switch self {
+        case .legibilityVignette:
+            return String(localized: "Masks the glass contour with a soft contrast veil so icons and text stay crisp over bright wallpapers.")
+        case .cleanCurve:
+            return String(localized: "Pure curved Liquid Glass silhouette with minimal darkening.")
+        case .spandixTint:
+            return String(localized: "Blends a subtle SPANDIX deep-charcoal and electric-blue tint into the glass mask.")
+        }
+    }
+}
+
 /// Idle display modes shown in the closed notch or Dynamic Island pill when no
 /// live activity or playback is active.
 enum ClosedIdleStyle: String, CaseIterable, Defaults.Serializable, Identifiable {
     case spandixPulse = "spandixPulse"
+    case lastPlayed = "lastPlayed"
     case timeAndBattery = "timeAndBattery"
     case customAnimation = "customAnimation"
     case hidden = "hidden"
@@ -120,8 +152,10 @@ enum ClosedIdleStyle: String, CaseIterable, Defaults.Serializable, Identifiable 
         switch self {
         case .spandixPulse:
             return String(localized: "SPANDIX Pulse")
+        case .lastPlayed:
+            return String(localized: "Last Played & Play")
         case .timeAndBattery:
-            return String(localized: "Time & Battery")
+            return String(localized: "Date, Time & Battery")
         case .customAnimation:
             return String(localized: "Idle Animation")
         case .hidden:
@@ -132,9 +166,11 @@ enum ClosedIdleStyle: String, CaseIterable, Defaults.Serializable, Identifiable 
     var description: String {
         switch self {
         case .spandixPulse:
-            return String(localized: "Signature SPANDIX emblem on the left and calm ambient Spanda wave with battery status on the right.")
+            return String(localized: "Signature SPANDIX emblem, date/time, ambient wave, and battery status beside the notch or inside the pill.")
+        case .lastPlayed:
+            return String(localized: "Shows your last played track with a direct Play button right inside the closed pill/notch.")
         case .timeAndBattery:
-            return String(localized: "Live compact clock and battery indicator flanking the notch or Dynamic Island pill.")
+            return String(localized: "Clean live date, clock, and battery percentage flanking the SPANDIX mark.")
         case .customAnimation:
             return String(localized: "Displays your chosen custom Lottie idle animation beside the notch.")
         case .hidden:
