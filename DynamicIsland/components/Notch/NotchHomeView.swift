@@ -1066,6 +1066,20 @@ struct NotchHomeView: View {
     private var cameraPreview: some View {
         CameraPreviewView(webcamManager: webcamManager)
             .scaledToFit()
+            .overlay(alignment: .topTrailing) {
+                Button {
+                    withAnimation(.smooth(duration: 0.2)) {
+                        Defaults[.showMirror] = false
+                    }
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(.white, .black.opacity(0.65))
+                }
+                .buttonStyle(.plain)
+                .help("Hide Mirror widget (re-enable anytime from Customize)")
+                .padding(4)
+            }
             .opacity(vm.notchState == .closed ? 0 : 1)
             .blur(radius: vm.notchState == .closed ? 20 : 0)
     }

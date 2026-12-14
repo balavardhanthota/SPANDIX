@@ -1873,4 +1873,6 @@ extension Defaults.Keys {
     static let homePinnedPhotoPaths = Key<[String]>("homePinnedPhotoPaths", default: [])
     static let homePinnedShortcuts = Key<[String]>("homePinnedShortcuts", default: [])
     static let homeFavoriteContacts = Key<[SpandixFavoriteContact]>("homeFavoriteContacts", default: [])
+    static let homePinnedLinks = Key<[SpandixPinnedLink]>("homePinnedLinks", default: [])
+    static let showDropTargetsOnDrag = Key<Bool>("showDropTargetsOnDrag", default: true)
 }

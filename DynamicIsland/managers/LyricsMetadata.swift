@@ -263,8 +263,8 @@ enum LyricsSearchResults {
             "\\s*\\((feat\\.?|ft\\.?|featuring)[^\\)]*\\)",
             "\\s*\\[(feat\\.?|ft\\.?|featuring)[^\\]]*\\]",
             "\\s*-\\s*(feat\\.?|ft\\.?|featuring)\\s+.*$",
-            "\\s*\\((remaster(ed)?|live|mono|stereo|official\\s*(music\\s*)?(video|audio)|lyric(al)?(\\s*video)?|full\\s*(song|video)|original\\s*(motion\\s*picture\\s*)?(soundtrack|score)|soundtrack|ost|from\\s*\"?[^\\)]+\"?|title\\s*track|video\\s*song|audio\\s*song|4k|hd|deluxe|bonus\\s*track|explicit|clean|telugu|hindi|tamil|malayalam|kannada)[^\\)]*\\)",
-            "\\s*\\[(remaster(ed)?|live|mono|stereo|official\\s*(music\\s*)?(video|audio)|lyric(al)?(\\s*video)?|full\\s*(song|video)|original\\s*(motion\\s*picture\\s*)?(soundtrack|score)|soundtrack|ost|from\\s*\"?[^\\]]+\"?|title\\s*track|video\\s*song|audio\\s*song|4k|hd|deluxe|bonus\\s*track|explicit|clean|telugu|hindi|tamil|malayalam|kannada)[^\\]]*\\]",
+            "\\s*\\((remaster(ed)?|live|mono|stereo|official\\s*(music\\s*)?(video|audio)|lyric(al)?(\\s*video)?|full\\s*(song|video)|original\\s*(motion\\s*picture\\s*)?(soundtrack|score)|soundtrack|ost|from\\s*[\"\u{201C}]?[^\\)]+[\"\u{201D}]?|title\\s*track|video\\s*song|audio\\s*song|4k|hd|deluxe|bonus\\s*track|explicit|clean|telugu|hindi|tamil|malayalam|kannada)[^\\)]*\\)",
+            "\\s*\\[(remaster(ed)?|live|mono|stereo|official\\s*(music\\s*)?(video|audio)|lyric(al)?(\\s*video)?|full\\s*(song|video)|original\\s*(motion\\s*picture\\s*)?(soundtrack|score)|soundtrack|ost|from\\s*[\"\u{201C}]?[^\\]]+[\"\u{201D}]?|title\\s*track|video\\s*song|audio\\s*song|4k|hd|deluxe|bonus\\s*track|explicit|clean|telugu|hindi|tamil|malayalam|kannada)[^\\]]*\\]",
             "\\s*-\\s*(official\\s*(music\\s*)?(video|audio)|full\\s*(song|video)|lyric(al)?\\s*(video)?|original\\s*(motion\\s*picture\\s*)?(soundtrack|score)|soundtrack|single|ep)\\s*$"
         ]
 
@@ -288,19 +288,35 @@ enum LyricsSearchResults {
             .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
     }
 
-    /// Strips YouTube Music auto-channel `" - Topic"` and secondary featured artists so search hits cleanly.
+    /// Strips YouTube Music auto-channel `" - Topic"` and returns primary artist name.
     static func cleanSearchArtist(_ value: String) -> String {
-        var cleaned = value
+        artistCandidates(from: value).first ?? ""
+    }
+
+    /// Returns ordered unique artist candidates (primary individual artist, secondary collaborators, full cleaned string).
+    static func artistCandidates(from value: String) -> [String] {
+        let base = value
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .replacingOccurrences(of: "\\s*-\\s*Topic\\s*$", with: "", options: [.regularExpression, .caseInsensitive])
             .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
-        if let firstArtist = cleaned.components(separatedBy: CharacterSet(charactersIn: ",;&")).first {
-            let candidate = firstArtist.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !candidate.isEmpty {
-                cleaned = candidate
+        guard !base.isEmpty else { return [] }
+
+        let normalizedSeparators = base
+            .replacingOccurrences(of: "\\s+(feat\\.?|ft\\.?|featuring|x|&) \\s*", with: ",", options: [.regularExpression, .caseInsensitive])
+            .replacingOccurrences(of: "&", with: ",")
+            .replacingOccurrences(of: ";", with: ",")
+
+        var results: [String] = []
+        for part in normalizedSeparators.components(separatedBy: ",") {
+            let trimmed = part.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty, !results.contains(trimmed) {
+                results.append(trimmed)
             }
         }
-        return cleaned
+        if !results.contains(base) {
+            results.append(base)
+        }
+        return results
     }
 }
 

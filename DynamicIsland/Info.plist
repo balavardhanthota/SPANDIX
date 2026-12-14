@@ -9,6 +9,8 @@
 	</dict>
 	<key>NSAppleMusicUsageDescription</key>
 	<string>SPANDIX uses Apple Music to fetch animated artwork for the lock screen wallpaper.</string>
+	<key>NSContactsUsageDescription</key>
+	<string>SPANDIX accesses your Contacts locally on this Mac only when you pick favorite contacts for quick Call, FaceTime, or Messages shortcuts.</string>
 	<key>NSAudioCaptureUsageDescription</key>
 	<string>SPANDIX needs audio capture permission to show the real-time music waveform and to set the volume of individual apps. Audio is only processed live and is never recorded or saved.</string>
 	<key>NSScreenCaptureUsageDescription</key>

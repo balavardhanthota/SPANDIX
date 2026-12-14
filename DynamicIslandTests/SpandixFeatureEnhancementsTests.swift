@@ -38,12 +38,71 @@ final class SpandixFeatureEnhancementsTests: XCTestCase {
             LyricsSearchResults.cleanSearchTitle("Midnight City (feat. M83 Crew) - Official Video"),
             "Midnight City"
         )
+        XCTAssertEqual(
+            LyricsSearchResults.cleanSearchTitle("Arjun (From \"Vrushakarma\")"),
+            "Arjun"
+        )
     }
 
     func testCleanSearchArtistStripsYouTubeTopicAndCollaborators() {
         XCTAssertEqual(LyricsSearchResults.cleanSearchArtist("Varam - Topic"), "Varam")
         XCTAssertEqual(LyricsSearchResults.cleanSearchArtist("Anirudh, Sid Sriram"), "Anirudh")
         XCTAssertEqual(LyricsSearchResults.cleanSearchArtist("  Daft Punk  "), "Daft Punk")
+        XCTAssertEqual(
+            LyricsSearchResults.artistCandidates(from: "Harish Loknath & Pranav Chaganty"),
+            ["Harish Loknath", "Pranav Chaganty", "Harish Loknath & Pranav Chaganty"]
+        )
+    }
+
+    func testDropRouterWebURLSanitization() {
+        XCTAssertEqual(
+            SpandixDropRouter.sanitizedWebURL(from: " https://github.com/balavardhanthota/SPANDIX ")?.absoluteString,
+            "https://github.com/balavardhanthota/SPANDIX"
+        )
+        XCTAssertNil(SpandixDropRouter.sanitizedWebURL(from: "javascript:alert(1)"))
+        XCTAssertNil(SpandixDropRouter.sanitizedWebURL(from: "not a url"))
+    }
+
+    func testMeetingHelperExtractsConferenceLinkAndRelativeCountdown() {
+        let calendar = CalendarModel(
+            accountName: "Local",
+            id: "work",
+            title: "Work",
+            color: .systemBlue,
+            isSubscribed: false,
+            isReminder: false
+        )
+        let now = Date(timeIntervalSince1970: 10_000)
+        let event = EventModel(
+            id: "evt-1",
+            start: now.addingTimeInterval(15 * 60),
+            end: now.addingTimeInterval(45 * 60),
+            title: "Design Sync",
+            location: "Join via https://meet.google.com/abc-defg-hij",
+            notes: nil,
+            url: nil,
+            isAllDay: false,
+            type: .event(.accepted),
+            calendar: calendar,
+            participants: [],
+            timeZone: .current,
+            hasRecurrenceRules: false,
+            priority: nil,
+            conferenceURL: nil
+        )
+
+        XCTAssertEqual(
+            SpandixMeetingHelper.extractMeetingURL(from: event)?.absoluteString,
+            "https://meet.google.com/abc-defg-hij"
+        )
+        XCTAssertEqual(
+            SpandixMeetingHelper.relativeScheduleLabel(start: event.start, end: event.end, now: now),
+            "In 15m"
+        )
+        XCTAssertEqual(
+            SpandixMeetingHelper.relativeScheduleLabel(start: now.addingTimeInterval(-60), end: now.addingTimeInterval(1200), now: now),
+            "Now • 20m left"
+        )
     }
 
     func testPlaybackHandoffTrackerPausesPreviousPlayerOnSwitch() {

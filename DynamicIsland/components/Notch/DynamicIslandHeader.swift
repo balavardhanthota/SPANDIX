@@ -36,6 +36,8 @@ struct DynamicIslandHeader: View {
     @State private var showTimerPopover = false
     @State private var showPerAppVolumePopover = false
     @State private var showCaffeinatePopover = false
+    @State private var showCustomizePopover = false
+    @State private var customizeAutoCloseToken = UUID()
     @Default(.enableTimerFeature) var enableTimerFeature
     @Default(.timerDisplayMode) var timerDisplayMode
     @Default(.showClipboardIcon) var showClipboardIcon
@@ -306,6 +308,7 @@ struct DynamicIslandHeader: View {
                     }
 
                     if Defaults[.settingsIconInNotch] {
+                        customizeHeaderButton
                         Button(action: {
                             SettingsWindowController.shared.showWindow()
                         }) {
@@ -319,6 +322,8 @@ struct DynamicIslandHeader: View {
                         .buttonStyle(PlainButtonStyle())
                         .help("Settings")
                         .accessibilityLabel("Open SPANDIX Settings")
+                    } else {
+                        customizeHeaderButton
                     }
                     
                     // Screen Recording Indicator
@@ -335,6 +340,10 @@ struct DynamicIslandHeader: View {
                             .frame(width: 30, height: 30)
                             .transition(.opacity)
                     }
+                }
+
+                if vm.notchState == .open && enableMinimalisticUI {
+                    customizeHeaderButton
                 }
 
                 if vm.notchState == .open && enableMinimalisticUI && Defaults[.enableClipboardManager] {
@@ -443,6 +452,40 @@ struct DynamicIslandHeader: View {
 }
 
 private extension DynamicIslandHeader {
+    var customizeHeaderButton: some View {
+        Button(action: {
+            AppDelegate.shared?.cancelPendingNotchAutoClose()
+            showCustomizePopover.toggle()
+        }) {
+            Capsule()
+                .fill(.black)
+                .frame(width: 30, height: 30)
+                .overlay {
+                    headerGlyph(
+                        "slider.horizontal.3",
+                        color: showCustomizePopover ? SpandixBrand.Colors.electricBlue : .white
+                    )
+                }
+        }
+        .buttonStyle(PlainButtonStyle())
+        .help("Customize Widgets, Size & Colors")
+        .accessibilityLabel("Customize SPANDIX")
+        .popover(isPresented: $showCustomizePopover, arrowEdge: .bottom) {
+            NotchCustomizePopover { hovering in
+                vm.setAutoCloseSuppression(showCustomizePopover || hovering, token: customizeAutoCloseToken)
+            }
+            .environmentObject(vm)
+        }
+        .onChange(of: showCustomizePopover) { _, isActive in
+            vm.setAutoCloseSuppression(isActive, token: customizeAutoCloseToken)
+            if !isActive {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                    vm.shouldRecheckHover.toggle()
+                }
+            }
+        }
+    }
+
     var clipboardHeaderButton: some View {
         let isShowingInNotch = coordinator.currentView == .clipboard && (clipboardDisplayMode == .notchTab || enableMinimalisticUI)
         return Button(action: {

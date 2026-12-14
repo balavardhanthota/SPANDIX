@@ -17,6 +17,7 @@
  */
 
 import AppKit
+import Contacts
 import Defaults
 import Foundation
 import SwiftUI
@@ -26,6 +27,7 @@ import UniformTypeIdentifiers
 
 enum SpandixHomeHubMode: String, CaseIterable, Codable, Defaults.Serializable, Identifiable {
     case calendar
+    case meetings
     case apps
     case photos
     case shortcuts
@@ -37,22 +39,24 @@ enum SpandixHomeHubMode: String, CaseIterable, Codable, Defaults.Serializable, I
     var label: String {
         switch self {
         case .calendar: return "Calendar"
+        case .meetings: return "Meetings"
         case .apps: return "Apps"
         case .photos: return "Photos"
         case .shortcuts: return "Shortcuts"
         case .contacts: return "Contacts"
-        case .dropZone: return "Drop"
+        case .dropZone: return "Links & Drop"
         }
     }
 
     var systemImage: String {
         switch self {
         case .calendar: return "calendar"
+        case .meetings: return "video.badge.checkmark"
         case .apps: return "square.grid.2x2.fill"
         case .photos: return "photo.on.rectangle.angled"
         case .shortcuts: return "bolt.circle.fill"
         case .contacts: return "person.2.fill"
-        case .dropZone: return "tray.and.arrow.down.fill"
+        case .dropZone: return "link.badge.plus"
         }
     }
 }
@@ -129,11 +133,179 @@ struct SpandixFavoriteContact: Codable, Hashable, Identifiable, Defaults.Seriali
     }
 }
 
+struct SpandixPinnedLink: Codable, Hashable, Identifiable, Defaults.Serializable {
+    var id: UUID = UUID()
+    var title: String
+    var urlString: String
+    var addedAt: Date = Date()
+
+    var url: URL? {
+        URL(string: urlString)
+    }
+
+    var displayHost: String {
+        url?.host?.replacingOccurrences(of: "www.", with: "") ?? urlString
+    }
+}
+
 enum ContactQuickAction {
     case call
     case faceTime
     case message
     case findMy
+}
+
+// MARK: - Meeting Schedule Helper
+
+enum SpandixMeetingHelper {
+    private static let linkRegex: NSRegularExpression? = try? NSRegularExpression(
+        pattern: "https?://[^\\s<>\"'\\)]+",
+        options: .caseInsensitive
+    )
+
+    static func extractMeetingURL(from event: EventModel) -> URL? {
+        if let conference = event.conferenceURL {
+            return conference
+        }
+        if let direct = event.url {
+            return direct
+        }
+        for candidate in [event.location, event.notes] {
+            guard let text = candidate, !text.isEmpty,
+                  let regex = linkRegex else { continue }
+            let range = NSRange(text.startIndex..<text.endIndex, in: text)
+            let matches = regex.matches(in: text, range: range)
+            for match in matches {
+                guard let swiftRange = Range(match.range, in: text) else { continue }
+                let raw = String(text[swiftRange])
+                if isConferenceLink(raw), let url = URL(string: raw) {
+                    return url
+                }
+            }
+            if let first = matches.first,
+               let swiftRange = Range(first.range, in: text),
+               let url = URL(string: String(text[swiftRange])) {
+                return url
+            }
+        }
+        return nil
+    }
+
+    static func relativeScheduleLabel(start: Date, end: Date, now: Date = Date()) -> String {
+        if start <= now && end > now {
+            let minsLeft = max(1, Int(ceil(end.timeIntervalSince(now) / 60)))
+            return "Now • \(minsLeft)m left"
+        }
+        let deltaMinutes = Int(round(start.timeIntervalSince(now) / 60))
+        if deltaMinutes <= 0 {
+            return "Ended"
+        }
+        if deltaMinutes < 60 {
+            return "In \(deltaMinutes)m"
+        }
+        let hours = deltaMinutes / 60
+        let remainder = deltaMinutes % 60
+        return remainder == 0 ? "In \(hours)h" : "In \(hours)h \(remainder)m"
+    }
+
+    private static func isConferenceLink(_ urlString: String) -> Bool {
+        let lower = urlString.lowercased()
+        let hosts = ["zoom.us", "meet.google.com", "teams.microsoft.com", "webex.com", "facetime.apple.com"]
+        return hosts.contains { lower.contains($0) }
+    }
+}
+
+// MARK: - Local macOS Contacts Access Service (On-Device Only)
+
+struct SpandixSystemContactItem: Identifiable, Hashable {
+    let id: String
+    let fullName: String
+    let primaryHandle: String
+    let label: String
+}
+
+@MainActor
+final class SpandixMacContactsService: ObservableObject {
+    static let shared = SpandixMacContactsService()
+
+    @Published private(set) var authorizationStatus: CNAuthorizationStatus = CNContactStore.authorizationStatus(for: .contacts)
+    @Published private(set) var systemContacts: [SpandixSystemContactItem] = []
+    @Published private(set) var isLoading: Bool = false
+
+    private let store = CNContactStore()
+
+    private init() {}
+
+    var isAuthorized: Bool {
+        authorizationStatus == .authorized
+    }
+
+    func refreshAuthorizationAndLoadIfAuthorized() {
+        authorizationStatus = CNContactStore.authorizationStatus(for: .contacts)
+        if isAuthorized && systemContacts.isEmpty {
+            loadLocalContacts()
+        }
+    }
+
+    func requestContactsAccess() {
+        store.requestAccess(for: .contacts) { [weak self] granted, _ in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.authorizationStatus = CNContactStore.authorizationStatus(for: .contacts)
+                if granted {
+                    self.loadLocalContacts()
+                }
+            }
+        }
+    }
+
+    func loadLocalContacts() {
+        guard CNContactStore.authorizationStatus(for: .contacts) == .authorized else { return }
+        guard !isLoading else { return }
+        isLoading = true
+
+        Task.detached(priority: .userInitiated) { [store] in
+            let keys: [CNKeyDescriptor] = [
+                CNContactIdentifierKey as CNKeyDescriptor,
+                CNContactGivenNameKey as CNKeyDescriptor,
+                CNContactFamilyNameKey as CNKeyDescriptor,
+                CNContactOrganizationNameKey as CNKeyDescriptor,
+                CNContactPhoneNumbersKey as CNKeyDescriptor,
+                CNContactEmailAddressesKey as CNKeyDescriptor
+            ]
+            var loaded: [SpandixSystemContactItem] = []
+            let request = CNContactFetchRequest(keysToFetch: keys)
+            request.sortOrder = .givenName
+
+            try? store.enumerateContacts(with: request) { contact, _ in
+                let fullName = [contact.givenName, contact.familyName]
+                    .filter { !$0.isEmpty }
+                    .joined(separator: " ")
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                let resolvedName = fullName.isEmpty ? contact.organizationName : fullName
+                guard !resolvedName.isEmpty else { return }
+
+                let phone = contact.phoneNumbers.first?.value.stringValue
+                let email = contact.emailAddresses.first.map { String($0.value) }
+                guard let handle = (phone?.isEmpty == false ? phone : email), !handle.isEmpty else { return }
+
+                let kindLabel = phone != nil ? "Phone" : "Email"
+                loaded.append(
+                    SpandixSystemContactItem(
+                        id: contact.identifier,
+                        fullName: resolvedName,
+                        primaryHandle: handle,
+                        label: kindLabel
+                    )
+                )
+            }
+
+            await MainActor.run {
+                self.systemContacts = loaded
+                self.isLoading = false
+            }
+        }
+    }
 }
 
 // MARK: - Local Media & Shortcuts Helpers
@@ -192,6 +364,20 @@ enum SpandixHomeHubActions {
         }
     }
 
+    static func importLocalImageData(_ data: Data) -> String? {
+        guard let dir = localPhotosDirectory(),
+              NSImage(data: data) != nil else {
+            return nil
+        }
+        let destination = dir.appendingPathComponent("\(UUID().uuidString).png")
+        do {
+            try data.write(to: destination, options: .atomic)
+            return destination.path
+        } catch {
+            return nil
+        }
+    }
+
     static func listInstalledShortcuts() async -> [String] {
         await Task.detached(priority: .utility) {
             let executable = "/usr/bin/shortcuts"
@@ -244,11 +430,14 @@ enum SpandixHomeHubActions {
 
 struct SpandixHomeHubView<CalendarContent: View>: View {
     @EnvironmentObject private var vm: DynamicIslandViewModel
+    @ObservedObject private var calendarManager = CalendarManager.shared
+    @ObservedObject private var contactsService = SpandixMacContactsService.shared
     @Default(.homeHubMode) private var homeHubMode
     @Default(.homePinnedApps) private var pinnedApps
     @Default(.homePinnedPhotoPaths) private var pinnedPhotoPaths
     @Default(.homePinnedShortcuts) private var pinnedShortcuts
     @Default(.homeFavoriteContacts) private var favoriteContacts
+    @Default(.homePinnedLinks) private var pinnedLinks
     @Default(.showCalendar) private var showCalendar
 
     @ViewBuilder let calendarContent: () -> CalendarContent
@@ -258,21 +447,29 @@ struct SpandixHomeHubView<CalendarContent: View>: View {
     @State private var runningShortcutName: String?
     @State private var lastCompletedShortcutName: String?
     @State private var showAddContactSheet = false
+    @State private var showMacContactsPicker = false
+    @State private var macContactSearchText = ""
     @State private var showShortcutPickerPopover = false
     @State private var newContactName: String = ""
     @State private var newContactHandle: String = ""
     @State private var newContactRelation: String = ""
-    @State private var isDropTargeted = false
+    @State private var hoveredDropTarget: SpandixDropActionTarget?
+    @State private var dropToast: String?
+    @State private var contactsAutoCloseToken = UUID()
+    @State private var shortcutsAutoCloseToken = UUID()
 
     private var visibleModes: [SpandixHomeHubMode] {
         var list: [SpandixHomeHubMode] = []
-        if showCalendar { list.append(.calendar) }
+        if showCalendar {
+            list.append(.calendar)
+            list.append(.meetings)
+        }
         list.append(contentsOf: [.apps, .photos, .shortcuts, .contacts, .dropZone])
         return list
     }
 
     private var effectiveMode: SpandixHomeHubMode {
-        if !showCalendar && homeHubMode == .calendar {
+        if !showCalendar && (homeHubMode == .calendar || homeHubMode == .meetings) {
             return .apps
         }
         return homeHubMode
@@ -286,6 +483,8 @@ struct SpandixHomeHubView<CalendarContent: View>: View {
                 switch effectiveMode {
                 case .calendar:
                     calendarContent()
+                case .meetings:
+                    meetingsPanel
                 case .apps:
                     appsPanel
                 case .photos:
@@ -295,7 +494,7 @@ struct SpandixHomeHubView<CalendarContent: View>: View {
                 case .contacts:
                     contactsPanel
                 case .dropZone:
-                    dropAndAirDropPanel
+                    dropAndLinksPanel
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -306,6 +505,16 @@ struct SpandixHomeHubView<CalendarContent: View>: View {
                     availableShortcuts = await SpandixHomeHubActions.listInstalledShortcuts()
                 }
             }
+            contactsService.refreshAuthorizationAndLoadIfAuthorized()
+        }
+        .onChange(of: showMacContactsPicker) { _, presented in
+            vm.setAutoCloseSuppression(presented || showAddContactSheet, token: contactsAutoCloseToken)
+        }
+        .onChange(of: showAddContactSheet) { _, presented in
+            vm.setAutoCloseSuppression(presented || showMacContactsPicker, token: contactsAutoCloseToken)
+        }
+        .onChange(of: showShortcutPickerPopover) { _, presented in
+            vm.setAutoCloseSuppression(presented, token: shortcutsAutoCloseToken)
         }
     }
 
@@ -340,6 +549,91 @@ struct SpandixHomeHubView<CalendarContent: View>: View {
                 .accessibilityLabel(mode.label)
             }
             Spacer(minLength: 0)
+        }
+    }
+
+    // MARK: - Meeting Schedules Panel
+
+    private var meetingsPanel: some View {
+        let now = Date()
+        let endOfTomorrow = Calendar.current.date(byAdding: .day, value: 2, to: Calendar.current.startOfDay(for: now)) ?? now.addingTimeInterval(86400)
+        let upcomingMeetings = calendarManager.events
+            .filter { !$0.isAllDay && $0.end > now && $0.start <= endOfTomorrow }
+            .sorted { $0.start < $1.start }
+
+        return VStack(alignment: .leading, spacing: 5) {
+            HStack {
+                Text("Meeting Schedule")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.65))
+                Spacer()
+                if !calendarManager.hasCalendarAccess {
+                    Button("Grant Calendar Access") {
+                        Task { await calendarManager.checkCalendarAuthorization() }
+                    }
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .buttonStyle(.link)
+                }
+            }
+
+            if upcomingMeetings.isEmpty {
+                VStack(spacing: 4) {
+                    Image(systemName: "calendar.badge.checkmark")
+                        .font(.system(size: 18))
+                        .foregroundStyle(SpandixBrand.Colors.electricBlue)
+                    Text("No upcoming meetings")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.85))
+                    Text("Today's meetings & Join links show here automatically")
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(.white.opacity(0.45))
+                        .multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity, maxHeight: 96)
+                .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.05)))
+            } else {
+                ScrollView(.vertical, showsIndicators: false) {
+                    VStack(spacing: 5) {
+                        ForEach(upcomingMeetings.prefix(6)) { event in
+                            let joinURL = SpandixMeetingHelper.extractMeetingURL(from: event)
+                            HStack(spacing: 7) {
+                                RoundedRectangle(cornerRadius: 2)
+                                    .fill(Color(nsColor: event.calendar.color))
+                                    .frame(width: 3, height: 24)
+
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(event.title)
+                                        .font(.system(size: 10.5, weight: .semibold))
+                                        .foregroundStyle(.white)
+                                        .lineLimit(1)
+                                    Text(SpandixMeetingHelper.relativeScheduleLabel(start: event.start, end: event.end, now: now))
+                                        .font(.system(size: 9.5))
+                                        .foregroundStyle(event.start <= now ? .green : .white.opacity(0.55))
+                                }
+                                Spacer(minLength: 4)
+
+                                if let joinURL {
+                                    Button {
+                                        NSWorkspace.shared.open(joinURL)
+                                    } label: {
+                                        Text("Join")
+                                            .font(.system(size: 9.5, weight: .semibold))
+                                            .foregroundStyle(.white)
+                                            .padding(.horizontal, 8)
+                                            .padding(.vertical, 3.5)
+                                            .background(Capsule().fill(Color.green.opacity(0.75)))
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 4)
+                            .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.06)))
+                        }
+                    }
+                }
+                .frame(maxHeight: 98)
+            }
         }
     }
 
@@ -405,7 +699,8 @@ struct SpandixHomeHubView<CalendarContent: View>: View {
     }
 
     private func pickAppPanel() {
-        vm.setAutoCloseSuppression(true, token: UUID())
+        let token = UUID()
+        vm.setAutoCloseSuppression(true, token: token)
         let panel = NSOpenPanel()
         panel.title = "Choose Application for SPANDIX"
         panel.allowedContentTypes = [.application]
@@ -419,6 +714,7 @@ struct SpandixHomeHubView<CalendarContent: View>: View {
                 }
             }
         }
+        vm.setAutoCloseSuppression(false, token: token)
     }
 
     private func handleAppDrop(_ providers: [NSItemProvider]) -> Bool {
@@ -506,21 +802,15 @@ struct SpandixHomeHubView<CalendarContent: View>: View {
                 .buttonStyle(.plain)
             }
         }
-        .onDrop(of: [.fileURL], isTargeted: nil) { providers in
-            Task { @MainActor in
-                for provider in providers {
-                    if let url = await loadFileURL(from: provider),
-                       let storedPath = SpandixHomeHubActions.importLocalPhoto(from: url),
-                       !pinnedPhotoPaths.contains(storedPath) {
-                        pinnedPhotoPaths.append(storedPath)
-                    }
-                }
-            }
+        .onDrop(of: [.fileURL, .image], isTargeted: nil) { providers in
+            SpandixDropRouter.perform(target: .photos, providers: providers)
             return true
         }
     }
 
     private func pickPhotoPanel() {
+        let token = UUID()
+        vm.setAutoCloseSuppression(true, token: token)
         let panel = NSOpenPanel()
         panel.title = "Choose Photos for SPANDIX"
         panel.allowedContentTypes = [.image]
@@ -533,6 +823,7 @@ struct SpandixHomeHubView<CalendarContent: View>: View {
                 }
             }
         }
+        vm.setAutoCloseSuppression(false, token: token)
     }
 
     // MARK: - Apple Shortcuts Runner
@@ -650,12 +941,12 @@ struct SpandixHomeHubView<CalendarContent: View>: View {
         .padding(12)
     }
 
-    // MARK: - Favorite Contacts (Call / FaceTime / Messages / Find My)
+    // MARK: - Favorite Contacts (Mac Contacts Picker + Manual Entry)
 
     private var contactsPanel: some View {
         VStack(alignment: .leading, spacing: 5) {
-            HStack {
-                Text("Favorite Contacts (Local)")
+            HStack(spacing: 6) {
+                Text("Favorite Contacts")
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(.white.opacity(0.6))
                 Spacer()
@@ -672,37 +963,68 @@ struct SpandixHomeHubView<CalendarContent: View>: View {
                 .help("Open Apple Find My")
 
                 Button {
+                    contactsService.refreshAuthorizationAndLoadIfAuthorized()
+                    showMacContactsPicker.toggle()
+                } label: {
+                    Label("Contacts", systemImage: "person.crop.circle.fill.badge.checkmark")
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.88))
+                }
+                .buttonStyle(.plain)
+                .help("Select from your Mac Contacts")
+                .popover(isPresented: $showMacContactsPicker, arrowEdge: .bottom) {
+                    macContactsPickerPopover
+                }
+
+                Button {
                     showAddContactSheet.toggle()
                 } label: {
-                    Image(systemName: "person.crop.circle.badge.plus")
+                    Image(systemName: "plus.circle")
                         .font(.system(size: 12))
                         .foregroundStyle(.white.opacity(0.85))
                 }
                 .buttonStyle(.plain)
+                .help("Add Contact Manually")
                 .popover(isPresented: $showAddContactSheet, arrowEdge: .bottom) {
                     addContactPopover
                 }
             }
 
             if favoriteContacts.isEmpty {
-                Button {
-                    showAddContactSheet = true
-                } label: {
-                    VStack(spacing: 4) {
-                        Image(systemName: "phone.circle")
-                            .font(.system(size: 18))
-                            .foregroundStyle(SpandixBrand.Colors.electricBlue)
-                        Text("Add Favorite Contacts")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(.white.opacity(0.8))
-                        Text("Quick Call • FaceTime • Message • Find My")
-                            .font(.system(size: 9.5))
-                            .foregroundStyle(.white.opacity(0.45))
+                HStack(spacing: 8) {
+                    Button {
+                        contactsService.refreshAuthorizationAndLoadIfAuthorized()
+                        showMacContactsPicker = true
+                    } label: {
+                        VStack(spacing: 4) {
+                            Image(systemName: "person.2.crop.square.stack")
+                                .font(.system(size: 16))
+                                .foregroundStyle(SpandixBrand.Colors.electricBlue)
+                            Text("Pick Mac Contact")
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .foregroundStyle(.white)
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: 84)
+                        .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.06)))
                     }
-                    .frame(maxWidth: .infinity, maxHeight: 92)
-                    .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.05)))
+                    .buttonStyle(.plain)
+
+                    Button {
+                        showAddContactSheet = true
+                    } label: {
+                        VStack(spacing: 4) {
+                            Image(systemName: "person.badge.plus")
+                                .font(.system(size: 16))
+                                .foregroundStyle(.green)
+                            Text("Add Manually")
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .foregroundStyle(.white)
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: 84)
+                        .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.06)))
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
             } else {
                 ScrollView(.vertical, showsIndicators: false) {
                     VStack(spacing: 5) {
@@ -766,6 +1088,93 @@ struct SpandixHomeHubView<CalendarContent: View>: View {
         }
     }
 
+    private var macContactsPickerPopover: some View {
+        let query = macContactSearchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let filtered = contactsService.systemContacts.filter { item in
+            query.isEmpty
+                || item.fullName.lowercased().contains(query)
+                || item.primaryHandle.lowercased().contains(query)
+        }
+
+        return VStack(alignment: .leading, spacing: 8) {
+            Text("Mac Contacts")
+                .font(.headline)
+
+            if !contactsService.isAuthorized {
+                Text("Allow Contacts access so you can pick favorites without typing numbers manually. All contacts stay locally on your Mac.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                HStack {
+                    Button("Allow Contacts Access") {
+                        contactsService.requestContactsAccess()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    if contactsService.authorizationStatus == .denied {
+                        Button("Open Settings") {
+                            if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Contacts") {
+                                NSWorkspace.shared.open(url)
+                            }
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                }
+            } else {
+                TextField("Search contacts…", text: $macContactSearchText)
+                    .textFieldStyle(.roundedBorder)
+
+                if contactsService.isLoading {
+                    ProgressView()
+                        .frame(maxWidth: .infinity, minHeight: 120)
+                } else if filtered.isEmpty {
+                    Text("No matching contacts with phone or email found.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, minHeight: 90)
+                } else {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 4) {
+                            ForEach(filtered.prefix(60)) { contact in
+                                let isPinned = favoriteContacts.contains { $0.sanitizedHandle == contact.primaryHandle.replacingOccurrences(of: " ", with: "") }
+                                Button {
+                                    if !isPinned {
+                                        favoriteContacts.append(
+                                            SpandixFavoriteContact(
+                                                name: contact.fullName,
+                                                handle: contact.primaryHandle,
+                                                relationLabel: contact.label
+                                            )
+                                        )
+                                    } else {
+                                        favoriteContacts.removeAll { $0.sanitizedHandle == contact.primaryHandle.replacingOccurrences(of: " ", with: "") }
+                                    }
+                                } label: {
+                                    HStack {
+                                        Image(systemName: isPinned ? "star.fill" : "star")
+                                            .foregroundStyle(isPinned ? .yellow : .secondary)
+                                        VStack(alignment: .leading, spacing: 1) {
+                                            Text(contact.fullName)
+                                                .font(.system(size: 12, weight: .medium))
+                                                .foregroundStyle(.primary)
+                                            Text(contact.primaryHandle)
+                                                .font(.caption2)
+                                                .foregroundStyle(.secondary)
+                                        }
+                                        Spacer()
+                                    }
+                                    .padding(.vertical, 3)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                    .frame(height: 180)
+                }
+            }
+        }
+        .padding(12)
+        .frame(width: 260)
+    }
+
     private func contactActionButton(icon: String, tint: Color, help: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon)
@@ -817,85 +1226,117 @@ struct SpandixHomeHubView<CalendarContent: View>: View {
         .frame(width: 240)
     }
 
-    // MARK: - Drag to Drop / AirDrop Panel
+    // MARK: - 3-Target Drop & Pinned Links Panel
 
-    private var dropAndAirDropPanel: some View {
-        VStack(spacing: 6) {
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(isDropTargeted ? SpandixBrand.Colors.electricBlue.opacity(0.22) : Color.white.opacity(0.06))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .stroke(
-                            isDropTargeted ? SpandixBrand.Colors.electricBlue : Color.white.opacity(0.16),
-                            style: StrokeStyle(lineWidth: 1, dash: [4])
-                        )
-                )
-                .overlay {
-                    VStack(spacing: 4) {
-                        Image(systemName: "airdrop")
-                            .font(.system(size: 18, weight: .semibold))
-                            .foregroundStyle(isDropTargeted ? .white : SpandixBrand.Colors.electricBlue)
-                        Text("Drag files here for AirDrop")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(.white.opacity(0.88))
-                        Text("Or open Shelf to store temporarily")
-                            .font(.system(size: 9.5))
-                            .foregroundStyle(.white.opacity(0.5))
+    private var dropAndLinksPanel: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                ForEach(SpandixDropActionTarget.allCases) { target in
+                    let isTargeted = hoveredDropTarget == target
+                    VStack(spacing: 3) {
+                        Image(systemName: target.systemImage)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(isTargeted ? .white : target.accentColor)
+                        Text(target.label)
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.9))
+                            .lineLimit(1)
                     }
-                    .padding(6)
-                }
-                .frame(maxWidth: .infinity, maxHeight: 82)
-                .onDrop(of: [.fileURL, .url, .utf8PlainText, .plainText, .data, .image], isTargeted: $isDropTargeted) { providers in
-                    Task { @MainActor in
-                        var urls: [URL] = []
-                        for provider in providers {
-                            if let url = await loadFileURL(from: provider) {
-                                urls.append(url)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 8)
+                    .background(
+                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                            .fill(isTargeted ? target.accentColor.opacity(0.35) : Color.white.opacity(0.06))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                    .stroke(isTargeted ? target.accentColor : Color.white.opacity(0.14), style: StrokeStyle(lineWidth: 1, dash: isTargeted ? [] : [3]))
+                            )
+                    )
+                    .onDrop(
+                        of: SpandixDropRouter.supportedTypes,
+                        isTargeted: Binding(
+                            get: { hoveredDropTarget == target },
+                            set: { active in
+                                if active {
+                                    hoveredDropTarget = target
+                                } else if hoveredDropTarget == target {
+                                    hoveredDropTarget = nil
+                                }
+                            }
+                        )
+                    ) { providers in
+                        SpandixDropRouter.perform(target: target, providers: providers) { msg in
+                            dropToast = msg
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                                if dropToast == msg { dropToast = nil }
                             }
                         }
-                        if !urls.isEmpty {
-                            AirDrop(files: urls).begin()
-                        } else {
-                            ShelfStateViewModel.shared.load(providers)
+                        hoveredDropTarget = nil
+                        return true
+                    }
+                }
+            }
+
+            if let dropToast {
+                Label(dropToast, systemImage: "checkmark.circle.fill")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.green)
+            } else if !pinnedLinks.isEmpty {
+                ScrollView(.vertical, showsIndicators: false) {
+                    VStack(spacing: 4) {
+                        ForEach(pinnedLinks.prefix(4)) { item in
+                            HStack(spacing: 6) {
+                                Image(systemName: "link")
+                                    .font(.system(size: 10))
+                                    .foregroundStyle(SpandixBrand.Colors.electricBlue)
+                                Text(item.title)
+                                    .font(.system(size: 10, weight: .medium))
+                                    .foregroundStyle(.white)
+                                    .lineLimit(1)
+                                Spacer(minLength: 4)
+                                Button {
+                                    SpandixDropRouter.copyToPasteboard(item.urlString)
+                                    dropToast = "Copied \(item.displayHost)"
+                                } label: {
+                                    Image(systemName: "doc.on.doc")
+                                        .font(.system(size: 9.5))
+                                        .foregroundStyle(.white.opacity(0.75))
+                                }
+                                .buttonStyle(.plain)
+                                if let url = item.url {
+                                    Button {
+                                        NSWorkspace.shared.open(url)
+                                    } label: {
+                                        Image(systemName: "arrow.up.right.square")
+                                            .font(.system(size: 9.5))
+                                            .foregroundStyle(SpandixBrand.Colors.electricBlue)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 3.5)
+                            .background(RoundedRectangle(cornerRadius: 7).fill(Color.white.opacity(0.06)))
+                            .contextMenu {
+                                Button("Open Link") {
+                                    if let url = item.url { NSWorkspace.shared.open(url) }
+                                }
+                                Button("Copy Link") {
+                                    SpandixDropRouter.copyToPasteboard(item.urlString)
+                                }
+                                Button("Remove", role: .destructive) {
+                                    pinnedLinks.removeAll { $0.id == item.id }
+                                }
+                            }
                         }
                     }
-                    return true
                 }
-
-            HStack(spacing: 6) {
-                Button {
-                    DynamicIslandViewCoordinator.shared.currentView = .shelf
-                } label: {
-                    Label("Open Shelf", systemImage: "tray.fill")
-                        .font(.system(size: 10.5, weight: .medium))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 4)
-                        .background(RoundedRectangle(cornerRadius: 7).fill(Color.white.opacity(0.08)))
-                }
-                .buttonStyle(.plain)
-
-                Button {
-                    pickFileForAirDrop()
-                } label: {
-                    Label("Send File…", systemImage: "paperplane.fill")
-                        .font(.system(size: 10.5, weight: .medium))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 4)
-                        .background(RoundedRectangle(cornerRadius: 7).fill(SpandixBrand.Colors.electricBlue.opacity(0.28)))
-                }
-                .buttonStyle(.plain)
+                .frame(maxHeight: 54)
+            } else {
+                Text("Drop files, photos, or browser links above")
+                    .font(.system(size: 9.5))
+                    .foregroundStyle(.white.opacity(0.5))
             }
-            .foregroundStyle(.white)
-        }
-    }
-
-    private func pickFileForAirDrop() {
-        let panel = NSOpenPanel()
-        panel.title = "Send via AirDrop"
-        panel.allowsMultipleSelection = true
-        panel.canChooseDirectories = true
-        if panel.runModal() == .OK, !panel.urls.isEmpty {
-            AirDrop(files: panel.urls).begin()
         }
     }
 

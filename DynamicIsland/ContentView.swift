@@ -208,6 +208,13 @@ struct ContentView: View {
             )
         }
 
+        if isClosedMultiDropHUDVisible {
+            return CGSize(
+                width: max(baseSize.width, max(vm.closedNotchSize.width + 230, 440)),
+                height: max(baseSize.height, max(vm.effectiveClosedNotchHeight + 22, 62))
+            )
+        }
+
         if let size = recordingHUDLayout.size(
             closedNotchSize: vm.closedNotchSize,
             effectiveClosedNotchHeight: vm.effectiveClosedNotchHeight
@@ -281,6 +288,17 @@ struct ContentView: View {
     @State private var musicControlSuppressionTask: Task<Void, Never>?
 
     @State private var haptics: Bool = false
+    @State private var dropTargetedAction: SpandixDropActionTarget?
+    @State private var dropFeedbackBanner: String?
+    @State private var dropFeedbackClearTask: Task<Void, Never>?
+    @Default(.showDropTargetsOnDrag) private var showDropTargetsOnDrag
+
+    private var isClosedMultiDropHUDVisible: Bool {
+        vm.notchState == .closed
+            && !lockScreenManager.isLocked
+            && showDropTargetsOnDrag
+            && (vm.dragDetectorTargeting || dropTargetedAction != nil || dropFeedbackBanner != nil)
+    }
 
     @Namespace var albumArtNamespace
 
@@ -1010,20 +1028,9 @@ struct ContentView: View {
             // open/close animations to 60 Hz on a 120 Hz display.
             .background { notchSilhouette }
             .overlay {
-                if vm.notchState == .closed && vm.dragDetectorTargeting && Defaults[.enableMinimalisticUI] && !lockScreenManager.isLocked {
-                    RoundedRectangle(cornerRadius: isIslandMode ? 18 : 14, style: .continuous)
-                        .fill(Color.black.opacity(0.72))
-                        .overlay(
-                            HStack(spacing: 6) {
-                                Image(systemName: "airdrop")
-                                    .font(.system(size: 12, weight: .semibold))
-                                Text("Drop to AirDrop")
-                                    .font(.system(size: 11.5, weight: .semibold))
-                            }
-                            .foregroundStyle(.white)
-                        )
+                if isClosedMultiDropHUDVisible {
+                    closedMultiTargetDropOverlay
                         .clipShape(resolvedClipShape)
-                        .allowsHitTesting(false)
                 }
             }
             // Extra horizontal inset for Dynamic Island mode so the shadow
@@ -2644,18 +2651,39 @@ struct ContentView: View {
     var dragDetector: some View {
         if lockScreenManager.isLocked {
             EmptyView()
+        } else if showDropTargetsOnDrag {
+            Color.clear
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(Rectangle())
+                .onDrop(of: SpandixDropRouter.supportedTypes, isTargeted: $vm.dragDetectorTargeting) { providers in
+                    // Fallback when dropped outside an individual capsule: route to Copy & Save
+                    vm.dropEvent = true
+                    SpandixDropRouter.perform(target: .copyAndSave, providers: providers) { message in
+                        showDropFeedbackBanner(message)
+                    }
+                    vm.dragDetectorTargeting = false
+                    dropTargetedAction = nil
+                    vm.dropEvent = false
+                    return true
+                }
         } else if Defaults[.enableMinimalisticUI] {
             Color.clear
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .contentShape(Rectangle())
-                .onDrop(of: [.fileURL, .url, .utf8PlainText, .plainText, .data, .image], isTargeted: $vm.dragDetectorTargeting) { providers in
-                    handleClosedPillDirectAirDrop(providers: providers)
+                .onDrop(of: SpandixDropRouter.supportedTypes, isTargeted: $vm.dragDetectorTargeting) { providers in
+                    vm.dropEvent = true
+                    SpandixDropRouter.perform(target: .airDrop, providers: providers) { message in
+                        showDropFeedbackBanner(message)
+                    }
+                    vm.dragDetectorTargeting = false
+                    vm.dropEvent = false
+                    return true
                 }
         } else if Defaults[.dynamicShelf] {
             Color.clear
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .contentShape(Rectangle())
-                .onDrop(of: [.fileURL, .url, .utf8PlainText, .plainText, .data, .image], isTargeted: $vm.dragDetectorTargeting) { _ in true }
+                .onDrop(of: SpandixDropRouter.supportedTypes, isTargeted: $vm.dragDetectorTargeting) { _ in true }
                 .onChange(of: vm.anyDropZoneTargeting) { _, isTargeted in
                     if isTargeted, vm.notchState == .closed {
                         openNotch(target: .shelf)
@@ -2676,40 +2704,87 @@ struct ContentView: View {
         }
     }
 
-    private func handleClosedPillDirectAirDrop(providers: [NSItemProvider]) -> Bool {
-        guard !providers.isEmpty else { return false }
-        vm.dropEvent = true
-        Task { @MainActor in
-            var droppedURLs: [URL] = []
-            for provider in providers {
-                if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier),
-                   let url = await Self.loadDroppedFileURL(from: provider) {
-                    droppedURLs.append(url)
+    @ViewBuilder
+    private var closedMultiTargetDropOverlay: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: isIslandMode ? 22 : 16, style: .continuous)
+                .fill(Color.black.opacity(0.92))
+
+            if let feedback = dropFeedbackBanner, !vm.dragDetectorTargeting, dropTargetedAction == nil {
+                HStack(spacing: 6) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.green)
+                    Text(feedback)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.white)
                 }
-            }
-            if !droppedURLs.isEmpty {
-                AirDrop(files: droppedURLs).begin()
+                .padding(.horizontal, 12)
             } else {
-                ShelfStateViewModel.shared.load(providers)
+                HStack(spacing: 8) {
+                    ForEach(SpandixDropActionTarget.allCases) { target in
+                        let active = dropTargetedAction == target
+                        HStack(spacing: 5) {
+                            Image(systemName: target.systemImage)
+                                .font(.system(size: 11.5, weight: .semibold))
+                            Text(target.label)
+                                .font(.system(size: 11, weight: .semibold))
+                                .lineLimit(1)
+                        }
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 6)
+                        .background(
+                            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                .fill(active ? target.accentColor.opacity(0.45) : Color.white.opacity(0.08))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                        .stroke(active ? target.accentColor : Color.white.opacity(0.14), lineWidth: active ? 1.5 : 0.75)
+                                )
+                        )
+                        .scaleEffect(active ? 1.04 : 1.0)
+                        .animation(.smooth(duration: 0.14), value: active)
+                        .onDrop(
+                            of: SpandixDropRouter.supportedTypes,
+                            isTargeted: Binding(
+                                get: { dropTargetedAction == target },
+                                set: { isTargeted in
+                                    if isTargeted {
+                                        dropTargetedAction = target
+                                    } else if dropTargetedAction == target {
+                                        dropTargetedAction = nil
+                                    }
+                                }
+                            )
+                        ) { providers in
+                            vm.dropEvent = true
+                            SpandixDropRouter.perform(target: target, providers: providers) { message in
+                                showDropFeedbackBanner(message)
+                            }
+                            dropTargetedAction = nil
+                            vm.dragDetectorTargeting = false
+                            vm.dropEvent = false
+                            return true
+                        }
+                    }
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
             }
-            vm.dragDetectorTargeting = false
-            vm.dropEvent = false
         }
-        return true
     }
 
-    private static func loadDroppedFileURL(from provider: NSItemProvider) async -> URL? {
-        await withCheckedContinuation { continuation in
-            provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { item, _ in
-                if let url = item as? URL {
-                    continuation.resume(returning: url)
-                } else if let data = item as? Data,
-                          let string = String(data: data, encoding: .utf8),
-                          let url = URL(string: string) {
-                    continuation.resume(returning: url)
-                } else {
-                    continuation.resume(returning: nil)
-                }
+    private func showDropFeedbackBanner(_ message: String) {
+        dropFeedbackClearTask?.cancel()
+        withAnimation(.smooth(duration: 0.18)) {
+            dropFeedbackBanner = message
+        }
+        dropFeedbackClearTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1.4))
+            guard !Task.isCancelled else { return }
+            withAnimation(.smooth(duration: 0.18)) {
+                dropFeedbackBanner = nil
             }
         }
     }

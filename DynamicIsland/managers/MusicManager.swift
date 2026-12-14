@@ -2103,19 +2103,21 @@ class MusicManager: ObservableObject {
 
         let duration = await MainActor.run { self.songDuration }
 
-        if !cleanArtist.isEmpty,
-           let encodedArtist = cleanArtist.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
-           let artistScopedURL = URL(string: "https://lrclib.net/api/search?track_name=\(encodedTitle)&artist_name=\(encodedArtist)") {
-            let (data, response) = try await URLSession.shared.data(from: artistScopedURL)
-            if let http = response as? HTTPURLResponse, http.statusCode == 200,
-               let jsonArray = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]],
-               let bestMatch = bestLyricsMatch(in: jsonArray, artist: cleanArtist, title: cleanTitle, album: cleanAlbum, duration: duration) {
-                let resolution = LyricsResolution.lrclib(bestMatch)
-                if resolution.availability == .instrumental,
-                   !LyricsSearchResults.isReliableInstrumentalMatch(bestMatch, title: cleanTitle, duration: duration) {
-                    return LyricsResolution()
+        for artistCandidate in LyricsSearchResults.artistCandidates(from: artist) {
+            let foldedArtist = artistCandidate.folding(options: .diacriticInsensitive, locale: .current)
+            if let encodedArtist = foldedArtist.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
+               let artistScopedURL = URL(string: "https://lrclib.net/api/search?track_name=\(encodedTitle)&artist_name=\(encodedArtist)") {
+                let (data, response) = try await URLSession.shared.data(from: artistScopedURL)
+                if let http = response as? HTTPURLResponse, http.statusCode == 200,
+                   let jsonArray = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]],
+                   let bestMatch = bestLyricsMatch(in: jsonArray, artist: foldedArtist, title: cleanTitle, album: cleanAlbum, duration: duration) {
+                    let resolution = LyricsResolution.lrclib(bestMatch)
+                    if resolution.availability == .instrumental,
+                       !LyricsSearchResults.isReliableInstrumentalMatch(bestMatch, title: cleanTitle, duration: duration) {
+                        return LyricsResolution()
+                    }
+                    return resolution
                 }
-                return resolution
             }
         }
 
