@@ -93,6 +93,8 @@ enum CallMonitorParser {
         "video",
         "mute",
         "speaker",
+        "facetime notification",
+        "phone notification",
         "notification center",
         "notifications",
         "time sensitive",
@@ -118,6 +120,8 @@ enum CallMonitorParser {
                 || text.contains("accept audio") || text.contains("answer audio")
                 || text.contains("accept video") || text.contains("answer video")
                 || text == "join" || text.contains("phone.fill") || text.contains("phone.arrow")
+                || text.hasPrefix("accept ") || text.hasPrefix("answer ")
+                || text.contains("acceptpopup") || text.contains("answerpopup")
                 || normalizedName.contains("name:accept") || normalizedName.contains("name:answer")
                 || normalizedName.contains("name:join") {
                 return .answer
@@ -127,6 +131,8 @@ enum CallMonitorParser {
                 || text.contains("decline call") || text.contains("end call")
                 || text.contains("send to voicemail") || text.contains("voicemail")
                 || text.contains("phone.down")
+                || text.hasPrefix("decline ") || text.hasPrefix("hang up ")
+                || text.contains("declinepopup") || text.contains("hanguppopup")
                 || normalizedName.contains("name:decline") || normalizedName.contains("name:end")
                 || normalizedName.contains("name:hang") || normalizedName.contains("name:reject") {
                 return .hangUp
@@ -311,6 +317,7 @@ final class CallMonitorManager: ObservableObject {
     private var pollTimer: Timer?
     private var previewDismissTask: Task<Void, Never>?
     private var enabledObserver: AnyCancellable?
+    private var accessibilityObserver: AnyCancellable?
     private var activeCallStartedAt: Date?
     private var lastCallerIdentity: (name: String, phone: String?)?
 
@@ -329,19 +336,32 @@ final class CallMonitorManager: ObservableObject {
                     self?.stopMonitoring()
                 }
             }
+
+        accessibilityObserver = AccessibilityPermissionStore.shared.$isAuthorized
+            .dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] granted in
+                guard let self else { return }
+                self.hasAccessibilityPermission = granted
+                if granted, Defaults[.enableCallLiveActivity] {
+                    self.refreshCallState()
+                }
+            }
     }
 
     func refreshAccessibilityStatus() {
+        AccessibilityPermissionStore.shared.refreshStatus()
         hasAccessibilityPermission = AXIsProcessTrusted()
+        if hasAccessibilityPermission, Defaults[.enableCallLiveActivity] {
+            refreshCallState()
+        }
     }
 
     func requestAccessibilityPermission() {
-        let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
-        _ = AXIsProcessTrustedWithOptions(options)
+        AccessibilityPermissionStore.shared.resetStaleGrantAndPrompt()
         refreshAccessibilityStatus()
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
             self?.refreshAccessibilityStatus()
-            self?.refreshCallState()
         }
     }
 
@@ -482,6 +502,7 @@ final class CallMonitorManager: ObservableObject {
         let targetApps: [(bundleID: String, label: String, includeMenuBar: Bool)] = [
             ("com.apple.notificationcenterui", "Phone", false),
             ("com.apple.UserNotificationCenter", "Phone", false),
+            ("com.apple.FaceTime.FaceTimeNotificationExtension", "Phone", false),
             ("com.apple.mobilephone", "Phone", true),
             ("com.apple.Phone", "Phone", false),
             ("com.apple.InCallService", "Phone", false),
@@ -568,7 +589,10 @@ final class CallMonitorManager: ObservableObject {
             let label: String?
             if ownerName.contains("facetime") {
                 label = "FaceTime"
-            } else if ownerName.contains("notification") || ownerName.contains("phone") || ownerName.contains("incall") {
+            } else if ownerName.contains("notification")
+                        || ownerName.contains("phone")
+                        || ownerName.contains("incall")
+                        || ownerName.contains("continuity") {
                 label = "Phone"
             } else {
                 label = nil
@@ -651,11 +675,11 @@ final class CallMonitorManager: ObservableObject {
             // pollute caller metadata or exhaust a tiny global node budget.
             let bannerContainers = findBannerContainers(under: root, maxNodes: 1600)
             for container in bannerContainers {
-                if let inspected = evaluateContainerTree(container, sourceAppName: sourceAppName, maxNodes: 350) {
+                if let inspected = evaluateContainerTree(container, sourceAppName: sourceAppName, maxNodes: 800) {
                     return inspected
                 }
             }
-            if let inspected = evaluateContainerTree(root, sourceAppName: sourceAppName, maxNodes: 900) {
+            if let inspected = evaluateContainerTree(root, sourceAppName: sourceAppName, maxNodes: 1500) {
                 return inspected
             }
         }
@@ -673,10 +697,14 @@ final class CallMonitorManager: ObservableObject {
             AXUIElementSetMessagingTimeout(element, Self.axTimeout)
 
             let subrole: String = copyAXAttribute(kAXSubroleAttribute as CFString, from: element) ?? ""
-            if subrole.contains("NotificationCenterBanner")
-                || subrole.contains("NotificationCenterAlert")
-                || subrole.contains("Banner")
-                || subrole.contains("Alert") {
+            let isStackContainer = subrole.hasSuffix("Stack")
+                || subrole.contains("BannerStack")
+                || subrole.contains("AlertStack")
+            if !isStackContainer
+                && (subrole.contains("NotificationCenterBanner")
+                    || subrole.contains("NotificationCenterAlert")
+                    || subrole.contains("Banner")
+                    || subrole.contains("Alert")) {
                 banners.append(element)
                 continue
             }
@@ -749,7 +777,9 @@ final class CallMonitorManager: ObservableObject {
                         unmatchedActionButtons.append((element: element, role: role, action: kAXPressAction as CFString))
                     }
                 }
-            } else if role == (kAXStaticTextRole as String) || role == (kAXTextFieldRole as String) {
+            } else if role == (kAXStaticTextRole as String)
+                        || role == (kAXTextFieldRole as String)
+                        || role == "AXHeading" {
                 for candidate in [valueStr, title, desc] {
                     if let candidate {
                         let trimmed = candidate.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -797,18 +827,26 @@ final class CallMonitorManager: ObservableObject {
 
         let orderedTexts = leafTexts.isEmpty ? fallbackContainerTexts : (leafTexts + fallbackContainerTexts)
 
-        // Fallback for Notification Center Continuity call banners with two unlabeled
+        // Fallback for Notification Center Continuity call banners with unlabeled
         // icon-only buttons (green phone pill + red split decline pill):
-        if answerTarget == nil, hangUpTarget == nil,
-           unmatchedActionButtons.count >= 2,
-           CallMonitorParser.containsExplicitIncomingCallSignal(in: orderedTexts) {
-            if let menuButton = unmatchedActionButtons.first(where: { $0.role == (kAXMenuButtonRole as String) || $0.role == (kAXPopUpButtonRole as String) }),
-               let acceptButton = unmatchedActionButtons.first(where: { !CFEqual($0.element, menuButton.element) }) {
-                answerTarget = AXActionTarget(element: acceptButton.element, action: acceptButton.action)
-                hangUpTarget = AXActionTarget(element: menuButton.element, action: menuButton.action)
-            } else {
-                answerTarget = AXActionTarget(element: unmatchedActionButtons[0].element, action: unmatchedActionButtons[0].action)
-                hangUpTarget = AXActionTarget(element: unmatchedActionButtons[1].element, action: unmatchedActionButtons[1].action)
+        if CallMonitorParser.containsExplicitIncomingCallSignal(in: orderedTexts) {
+            if answerTarget == nil, hangUpTarget == nil, unmatchedActionButtons.count >= 2 {
+                if let menuButton = unmatchedActionButtons.first(where: { $0.role == (kAXMenuButtonRole as String) || $0.role == (kAXPopUpButtonRole as String) }),
+                   let acceptButton = unmatchedActionButtons.first(where: { !CFEqual($0.element, menuButton.element) }) {
+                    answerTarget = AXActionTarget(element: acceptButton.element, action: acceptButton.action)
+                    hangUpTarget = AXActionTarget(element: menuButton.element, action: menuButton.action)
+                } else {
+                    answerTarget = AXActionTarget(element: unmatchedActionButtons[0].element, action: unmatchedActionButtons[0].action)
+                    hangUpTarget = AXActionTarget(element: unmatchedActionButtons[1].element, action: unmatchedActionButtons[1].action)
+                }
+            } else if answerTarget != nil, hangUpTarget == nil,
+                      let declineFallback = unmatchedActionButtons.first(where: { $0.role == (kAXMenuButtonRole as String) || $0.role == (kAXPopUpButtonRole as String) })
+                        ?? unmatchedActionButtons.first {
+                hangUpTarget = AXActionTarget(element: declineFallback.element, action: declineFallback.action)
+            } else if hangUpTarget != nil, answerTarget == nil,
+                      let acceptFallback = unmatchedActionButtons.first(where: { $0.role != (kAXMenuButtonRole as String) && $0.role != (kAXPopUpButtonRole as String) })
+                        ?? unmatchedActionButtons.first {
+                answerTarget = AXActionTarget(element: acceptFallback.element, action: acceptFallback.action)
             }
         }
 

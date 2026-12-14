@@ -117,6 +117,28 @@ final class CallMonitorParserTests: XCTestCase {
             CallMonitorParser.classifyButtonAction(title: nil, description: "phone.down.fill"),
             .hangUp
         )
+        XCTAssertEqual(
+            CallMonitorParser.classifyButtonAction(title: "Accept Options", description: nil),
+            .answer
+        )
+        XCTAssertEqual(
+            CallMonitorParser.classifyButtonAction(title: "Decline Options", description: nil),
+            .hangUp
+        )
         XCTAssertFalse(CallMonitorParser.containsExplicitIncomingCallSignal(in: ["Messages", "Hello there"]))
+    }
+
+    func testParsesUnknownIPhoneNumberBannerWithGenericLabel() {
+        let info = CallMonitorParser.parseCallerDetails(
+            from: ["FaceTime Notification", "+91 91776 39649", "From Your iPhone"],
+            hasAnswerAction: true,
+            hasHangUpAction: true,
+            sourceAppName: "Phone"
+        )
+
+        XCTAssertNotNil(info)
+        XCTAssertEqual(info?.callerName, "+91 91776 39649")
+        XCTAssertEqual(info?.phoneNumber, "+91 91776 39649")
+        XCTAssertEqual(info?.isIncoming, true)
     }
 }
