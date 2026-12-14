@@ -159,6 +159,53 @@ class CalendarService: CalendarServiceProviding {
         }
         invalidateReminderCache()
     }
+
+    @MainActor
+    func createEvent(
+        title: String,
+        startDate: Date,
+        endDate: Date,
+        notes: String?,
+        url: URL?,
+        calendarID: String?
+    ) async -> Result<Void, Error> {
+        let granted = hasAccess(to: .event) ? true : await requestAccess(to: .event)
+        guard granted else {
+            return .failure(NSError(
+                domain: "SPANDIX.Calendar",
+                code: 1,
+                userInfo: [NSLocalizedDescriptionKey: "Calendar permission is required to save meetings."]
+            ))
+        }
+
+        let writableCalendars = store.calendars(for: .event).filter { $0.allowsContentModifications }
+        let targetCalendar = calendarID.flatMap { id in writableCalendars.first(where: { $0.calendarIdentifier == id }) }
+            ?? (store.defaultCalendarForNewEvents?.allowsContentModifications == true ? store.defaultCalendarForNewEvents : nil)
+            ?? writableCalendars.first
+
+        guard let calendar = targetCalendar else {
+            return .failure(NSError(
+                domain: "SPANDIX.Calendar",
+                code: 2,
+                userInfo: [NSLocalizedDescriptionKey: "No writable Apple Calendar found on this Mac."]
+            ))
+        }
+
+        let event = EKEvent(eventStore: store)
+        event.title = title
+        event.startDate = startDate
+        event.endDate = max(endDate, startDate.addingTimeInterval(60))
+        event.notes = notes
+        event.url = url
+        event.calendar = calendar
+
+        do {
+            try store.save(event, span: .thisEvent, commit: true)
+            return .success(())
+        } catch {
+            return .failure(error)
+        }
+    }
 }
 
 // MARK: - Model Extensions

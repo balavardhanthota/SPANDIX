@@ -28,6 +28,8 @@ import UniformTypeIdentifiers
 enum SpandixHomeHubMode: String, CaseIterable, Codable, Defaults.Serializable, Identifiable {
     case calendar
     case meetings
+    case notes
+    case tasks
     case apps
     case photos
     case shortcuts
@@ -40,6 +42,8 @@ enum SpandixHomeHubMode: String, CaseIterable, Codable, Defaults.Serializable, I
         switch self {
         case .calendar: return "Calendar"
         case .meetings: return "Meetings"
+        case .notes: return "Notes"
+        case .tasks: return "Tasks"
         case .apps: return "Apps"
         case .photos: return "Photos"
         case .shortcuts: return "Shortcuts"
@@ -52,6 +56,8 @@ enum SpandixHomeHubMode: String, CaseIterable, Codable, Defaults.Serializable, I
         switch self {
         case .calendar: return "calendar"
         case .meetings: return "video.badge.checkmark"
+        case .notes: return "note.text"
+        case .tasks: return "checklist"
         case .apps: return "square.grid.2x2.fill"
         case .photos: return "photo.on.rectangle.angled"
         case .shortcuts: return "bolt.circle.fill"
@@ -59,6 +65,21 @@ enum SpandixHomeHubMode: String, CaseIterable, Codable, Defaults.Serializable, I
         case .dropZone: return "link.badge.plus"
         }
     }
+}
+
+struct SpandixQuickNote: Codable, Hashable, Identifiable, Defaults.Serializable {
+    var id: UUID = UUID()
+    var title: String
+    var body: String
+    var isPinned: Bool = false
+    var updatedAt: Date = Date()
+}
+
+struct SpandixQuickTask: Codable, Hashable, Identifiable, Defaults.Serializable {
+    var id: UUID = UUID()
+    var title: String
+    var isCompleted: Bool = false
+    var createdAt: Date = Date()
 }
 
 struct SpandixPinnedApp: Codable, Hashable, Identifiable, Defaults.Serializable {
@@ -438,7 +459,18 @@ struct SpandixHomeHubView<CalendarContent: View>: View {
     @Default(.homePinnedShortcuts) private var pinnedShortcuts
     @Default(.homeFavoriteContacts) private var favoriteContacts
     @Default(.homePinnedLinks) private var pinnedLinks
+    @Default(.homeQuickNotes) private var quickNotes
+    @Default(.homeQuickTasks) private var quickTasks
     @Default(.showCalendar) private var showCalendar
+    @Default(.showHomeWidgetCalendar) private var showWidgetCalendar
+    @Default(.showHomeWidgetMeetings) private var showWidgetMeetings
+    @Default(.showHomeWidgetNotes) private var showWidgetNotes
+    @Default(.showHomeWidgetTasks) private var showWidgetTasks
+    @Default(.showHomeWidgetApps) private var showWidgetApps
+    @Default(.showHomeWidgetPhotos) private var showWidgetPhotos
+    @Default(.showHomeWidgetShortcuts) private var showWidgetShortcuts
+    @Default(.showHomeWidgetContacts) private var showWidgetContacts
+    @Default(.showHomeWidgetLinksDrop) private var showWidgetLinksDrop
 
     @ViewBuilder let calendarContent: () -> CalendarContent
 
@@ -450,6 +482,19 @@ struct SpandixHomeHubView<CalendarContent: View>: View {
     @State private var showMacContactsPicker = false
     @State private var macContactSearchText = ""
     @State private var showShortcutPickerPopover = false
+    @State private var showNewMeetingPopover = false
+    @State private var meetingTitle = ""
+    @State private var meetingStartDate = Date().addingTimeInterval(3600)
+    @State private var meetingDurationMinutes = 30
+    @State private var meetingLink = ""
+    @State private var meetingSelectedCalendarID = ""
+    @State private var meetingSaveError: String?
+    @State private var isSavingMeeting = false
+    @State private var showNewNotePopover = false
+    @State private var newNoteTitle = ""
+    @State private var newNoteBody = ""
+    @State private var copiedNoteID: UUID?
+    @State private var newTaskTitle = ""
     @State private var newContactName: String = ""
     @State private var newContactHandle: String = ""
     @State private var newContactRelation: String = ""
@@ -457,22 +502,25 @@ struct SpandixHomeHubView<CalendarContent: View>: View {
     @State private var dropToast: String?
     @State private var contactsAutoCloseToken = UUID()
     @State private var shortcutsAutoCloseToken = UUID()
+    @State private var meetingAutoCloseToken = UUID()
+    @State private var notesAutoCloseToken = UUID()
 
     private var visibleModes: [SpandixHomeHubMode] {
         var list: [SpandixHomeHubMode] = []
-        if showCalendar {
-            list.append(.calendar)
-            list.append(.meetings)
-        }
-        list.append(contentsOf: [.apps, .photos, .shortcuts, .contacts, .dropZone])
-        return list
+        if showCalendar && showWidgetCalendar { list.append(.calendar) }
+        if showCalendar && showWidgetMeetings { list.append(.meetings) }
+        if showWidgetNotes { list.append(.notes) }
+        if showWidgetTasks { list.append(.tasks) }
+        if showWidgetApps { list.append(.apps) }
+        if showWidgetPhotos { list.append(.photos) }
+        if showWidgetShortcuts { list.append(.shortcuts) }
+        if showWidgetContacts { list.append(.contacts) }
+        if showWidgetLinksDrop { list.append(.dropZone) }
+        return list.isEmpty ? [.calendar] : list
     }
 
     private var effectiveMode: SpandixHomeHubMode {
-        if !showCalendar && (homeHubMode == .calendar || homeHubMode == .meetings) {
-            return .apps
-        }
-        return homeHubMode
+        visibleModes.contains(homeHubMode) ? homeHubMode : (visibleModes.first ?? .calendar)
     }
 
     var body: some View {
@@ -485,6 +533,10 @@ struct SpandixHomeHubView<CalendarContent: View>: View {
                     calendarContent()
                 case .meetings:
                     meetingsPanel
+                case .notes:
+                    notesPanel
+                case .tasks:
+                    tasksPanel
                 case .apps:
                     appsPanel
                 case .photos:
@@ -515,6 +567,12 @@ struct SpandixHomeHubView<CalendarContent: View>: View {
         }
         .onChange(of: showShortcutPickerPopover) { _, presented in
             vm.setAutoCloseSuppression(presented, token: shortcutsAutoCloseToken)
+        }
+        .onChange(of: showNewMeetingPopover) { _, presented in
+            vm.setAutoCloseSuppression(presented, token: meetingAutoCloseToken)
+        }
+        .onChange(of: showNewNotePopover) { _, presented in
+            vm.setAutoCloseSuppression(presented, token: notesAutoCloseToken)
         }
     }
 
@@ -568,11 +626,23 @@ struct SpandixHomeHubView<CalendarContent: View>: View {
                     .foregroundStyle(.white.opacity(0.65))
                 Spacer()
                 if !calendarManager.hasCalendarAccess {
-                    Button("Grant Calendar Access") {
+                    Button("Grant Access") {
                         Task { await calendarManager.checkCalendarAuthorization() }
                     }
                     .font(.system(size: 9.5, weight: .semibold))
                     .buttonStyle(.link)
+                }
+                Button {
+                    meetingSaveError = nil
+                    showNewMeetingPopover.toggle()
+                } label: {
+                    Label("Add Meeting", systemImage: "plus.circle.fill")
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .foregroundStyle(SpandixBrand.Colors.electricBlue)
+                }
+                .buttonStyle(.plain)
+                .popover(isPresented: $showNewMeetingPopover, arrowEdge: .bottom) {
+                    newMeetingPopover
                 }
             }
 
@@ -635,6 +705,305 @@ struct SpandixHomeHubView<CalendarContent: View>: View {
                 .frame(maxHeight: 98)
             }
         }
+    }
+
+    private var newMeetingPopover: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Schedule Meeting")
+                .font(.headline)
+            Text("Saves directly to your Apple Calendar & updates live.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            TextField("Meeting Title", text: $meetingTitle)
+                .textFieldStyle(.roundedBorder)
+
+            DatePicker("Start", selection: $meetingStartDate, displayedComponents: [.date, .hourAndMinute])
+                .datePickerStyle(.compact)
+                .font(.caption)
+
+            Picker("Duration", selection: $meetingDurationMinutes) {
+                Text("15 min").tag(15)
+                Text("30 min").tag(30)
+                Text("45 min").tag(45)
+                Text("60 min").tag(60)
+            }
+            .pickerStyle(.segmented)
+            .controlSize(.small)
+
+            TextField("Meeting Link (Zoom / Meet / URL, optional)", text: $meetingLink)
+                .textFieldStyle(.roundedBorder)
+
+            if !calendarManager.eventCalendars.isEmpty {
+                Picker("Calendar", selection: $meetingSelectedCalendarID) {
+                    Text("Default Calendar").tag("")
+                    ForEach(calendarManager.eventCalendars) { cal in
+                        Text(cal.title).tag(cal.id)
+                    }
+                }
+                .pickerStyle(.menu)
+                .controlSize(.small)
+            }
+
+            if let meetingSaveError {
+                Text(meetingSaveError)
+                    .font(.caption2)
+                    .foregroundStyle(.red)
+            }
+
+            HStack {
+                Spacer()
+                Button(isSavingMeeting ? "Saving…" : "Add to Calendar") {
+                    isSavingMeeting = true
+                    meetingSaveError = nil
+                    Task {
+                        let res = await calendarManager.createMeeting(
+                            title: meetingTitle,
+                            startDate: meetingStartDate,
+                            durationMinutes: meetingDurationMinutes,
+                            meetingURLString: meetingLink,
+                            notes: nil,
+                            calendarID: meetingSelectedCalendarID.isEmpty ? nil : meetingSelectedCalendarID
+                        )
+                        await MainActor.run {
+                            isSavingMeeting = false
+                            switch res {
+                            case .success:
+                                meetingTitle = ""
+                                meetingLink = ""
+                                showNewMeetingPopover = false
+                            case .failure(let error):
+                                meetingSaveError = error.localizedDescription
+                            }
+                        }
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(isSavingMeeting || meetingTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        }
+        .padding(14)
+        .frame(width: 280)
+    }
+
+    // MARK: - Quick Notes Panel
+
+    private var notesPanel: some View {
+        let sorted = quickNotes.sorted { ($0.isPinned ? 1 : 0, $0.updatedAt) > ($1.isPinned ? 1 : 0, $1.updatedAt) }
+        return VStack(alignment: .leading, spacing: 5) {
+            HStack {
+                Text("Quick Notes")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.65))
+                Spacer()
+                Button {
+                    showNewNotePopover.toggle()
+                } label: {
+                    Label("Add Note", systemImage: "plus.circle.fill")
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .foregroundStyle(SpandixBrand.Colors.electricBlue)
+                }
+                .buttonStyle(.plain)
+                .popover(isPresented: $showNewNotePopover, arrowEdge: .bottom) {
+                    newNotePopover
+                }
+            }
+
+            if sorted.isEmpty {
+                Button { showNewNotePopover = true } label: {
+                    VStack(spacing: 4) {
+                        Image(systemName: "note.text.badge.plus")
+                            .font(.system(size: 18))
+                            .foregroundStyle(SpandixBrand.Colors.electricBlue)
+                        Text("Create a quick note")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.85))
+                        Text("Stored locally on your Mac")
+                            .font(.system(size: 9.5))
+                            .foregroundStyle(.white.opacity(0.45))
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: 94)
+                    .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.05)))
+                }
+                .buttonStyle(.plain)
+            } else {
+                ScrollView(.vertical, showsIndicators: false) {
+                    VStack(spacing: 5) {
+                        ForEach(sorted) { note in
+                            HStack(spacing: 7) {
+                                Image(systemName: note.isPinned ? "pin.fill" : "note.text")
+                                    .font(.system(size: 10.5))
+                                    .foregroundStyle(note.isPinned ? .yellow : SpandixBrand.Colors.electricBlue)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(note.title.isEmpty ? "Untitled Note" : note.title)
+                                        .font(.system(size: 10.5, weight: .semibold))
+                                        .foregroundStyle(.white)
+                                        .lineLimit(1)
+                                    if !note.body.isEmpty {
+                                        Text(note.body)
+                                            .font(.system(size: 9.5))
+                                            .foregroundStyle(.white.opacity(0.62))
+                                            .lineLimit(1)
+                                    }
+                                }
+                                Spacer(minLength: 4)
+                                Button {
+                                    let full = [note.title, note.body].filter { !$0.isEmpty }.joined(separator: "\n")
+                                    SpandixDropRouter.copyToPasteboard(full)
+                                    copiedNoteID = note.id
+                                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+                                        if copiedNoteID == note.id { copiedNoteID = nil }
+                                    }
+                                } label: {
+                                    Image(systemName: copiedNoteID == note.id ? "checkmark.circle.fill" : "doc.on.doc")
+                                        .font(.system(size: 10))
+                                        .foregroundStyle(copiedNoteID == note.id ? .green : .white.opacity(0.75))
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 4)
+                            .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.06)))
+                            .contextMenu {
+                                Button(note.isPinned ? "Unpin" : "Pin Note") {
+                                    if let idx = quickNotes.firstIndex(where: { $0.id == note.id }) {
+                                        quickNotes[idx].isPinned.toggle()
+                                    }
+                                }
+                                Button("Delete", role: .destructive) {
+                                    quickNotes.removeAll { $0.id == note.id }
+                                }
+                            }
+                        }
+                    }
+                }
+                .frame(maxHeight: 96)
+            }
+        }
+    }
+
+    private var newNotePopover: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Add Quick Note")
+                .font(.headline)
+            TextField("Title", text: $newNoteTitle)
+                .textFieldStyle(.roundedBorder)
+            TextField("Note details…", text: $newNoteBody, axis: .vertical)
+                .textFieldStyle(.roundedBorder)
+                .lineLimit(3...5)
+            HStack {
+                Spacer()
+                Button("Save Note") {
+                    let t = newNoteTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let b = newNoteBody.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !t.isEmpty || !b.isEmpty else { return }
+                    quickNotes.insert(SpandixQuickNote(title: t, body: b), at: 0)
+                    newNoteTitle = ""
+                    newNoteBody = ""
+                    showNewNotePopover = false
+                }
+                .buttonStyle(.borderedProminent)
+            }
+        }
+        .padding(14)
+        .frame(width: 250)
+    }
+
+    // MARK: - Tasks Panel
+
+    private var tasksPanel: some View {
+        let pendingCount = quickTasks.filter { !$0.isCompleted }.count
+        return VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 6) {
+                TextField("New task…", text: $newTaskTitle)
+                    .textFieldStyle(.roundedBorder)
+                    .font(.system(size: 11))
+                    .onSubmit { addQuickTask() }
+
+                Button(action: addQuickTask) {
+                    Image(systemName: "plus.circle.fill")
+                        .font(.system(size: 16))
+                        .foregroundStyle(SpandixBrand.Colors.electricBlue)
+                }
+                .buttonStyle(.plain)
+
+                if quickTasks.contains(where: \.isCompleted) {
+                    Button {
+                        quickTasks.removeAll { $0.isCompleted }
+                    } label: {
+                        Image(systemName: "trash")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.white.opacity(0.65))
+                    }
+                    .buttonStyle(.plain)
+                    .help("Clear completed tasks")
+                }
+            }
+
+            if quickTasks.isEmpty {
+                VStack(spacing: 3) {
+                    Image(systemName: "checklist")
+                        .font(.system(size: 16))
+                        .foregroundStyle(SpandixBrand.Colors.electricBlue)
+                    Text("Add a task above & press Return")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.white.opacity(0.6))
+                }
+                .frame(maxWidth: .infinity, maxHeight: 72)
+                .background(RoundedRectangle(cornerRadius: 9).fill(Color.white.opacity(0.05)))
+            } else {
+                Text("\(pendingCount) remaining")
+                    .font(.system(size: 9.5, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.55))
+
+                ScrollView(.vertical, showsIndicators: false) {
+                    VStack(spacing: 4) {
+                        ForEach(quickTasks) { task in
+                            HStack(spacing: 7) {
+                                Button {
+                                    if let idx = quickTasks.firstIndex(where: { $0.id == task.id }) {
+                                        quickTasks[idx].isCompleted.toggle()
+                                    }
+                                } label: {
+                                    Image(systemName: task.isCompleted ? "checkmark.circle.fill" : "circle")
+                                        .font(.system(size: 13))
+                                        .foregroundStyle(task.isCompleted ? .green : .white.opacity(0.75))
+                                }
+                                .buttonStyle(.plain)
+
+                                Text(task.title)
+                                    .font(.system(size: 10.5, weight: .medium))
+                                    .strikethrough(task.isCompleted)
+                                    .foregroundStyle(task.isCompleted ? .white.opacity(0.45) : .white)
+                                    .lineLimit(1)
+
+                                Spacer(minLength: 4)
+
+                                Button {
+                                    quickTasks.removeAll { $0.id == task.id }
+                                } label: {
+                                    Image(systemName: "xmark")
+                                        .font(.system(size: 9))
+                                        .foregroundStyle(.white.opacity(0.45))
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 3.5)
+                            .background(RoundedRectangle(cornerRadius: 7).fill(Color.white.opacity(0.06)))
+                        }
+                    }
+                }
+                .frame(maxHeight: 68)
+            }
+        }
+    }
+
+    private func addQuickTask() {
+        let trimmed = newTaskTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        quickTasks.insert(SpandixQuickTask(title: trimmed), at: 0)
+        newTaskTitle = ""
     }
 
     // MARK: - Quick App Switcher

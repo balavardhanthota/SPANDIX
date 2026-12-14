@@ -209,9 +209,10 @@ struct ContentView: View {
         }
 
         if isClosedMultiDropHUDVisible {
+            let clearHeight: CGFloat = isNonNotchScreen ? 68 : max(vm.effectiveClosedNotchHeight + 56, 94)
             return CGSize(
-                width: max(baseSize.width, max(vm.closedNotchSize.width + 230, 440)),
-                height: max(baseSize.height, max(vm.effectiveClosedNotchHeight + 22, 62))
+                width: max(baseSize.width, max(vm.closedNotchSize.width + 260, 520)),
+                height: max(baseSize.height, clearHeight)
             )
         }
 
@@ -2706,71 +2707,78 @@ struct ContentView: View {
 
     @ViewBuilder
     private var closedMultiTargetDropOverlay: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: isIslandMode ? 22 : 16, style: .continuous)
-                .fill(Color.black.opacity(0.92))
+        let topClearance: CGFloat = (!isNonNotchScreen && !isDynamicIslandMode)
+            ? max(vm.effectiveClosedNotchHeight + 2, 34)
+            : 10
+        ZStack(alignment: .bottom) {
+            RoundedRectangle(cornerRadius: isIslandMode ? 24 : 20, style: .continuous)
+                .fill(Color.black.opacity(0.94))
 
-            if let feedback = dropFeedbackBanner, !vm.dragDetectorTargeting, dropTargetedAction == nil {
-                HStack(spacing: 6) {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(.green)
-                    Text(feedback)
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(.white)
-                }
-                .padding(.horizontal, 12)
-            } else {
-                HStack(spacing: 8) {
-                    ForEach(SpandixDropActionTarget.allCases) { target in
-                        let active = dropTargetedAction == target
-                        HStack(spacing: 5) {
-                            Image(systemName: target.systemImage)
-                                .font(.system(size: 11.5, weight: .semibold))
-                            Text(target.label)
-                                .font(.system(size: 11, weight: .semibold))
-                                .lineLimit(1)
-                        }
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 6)
-                        .background(
-                            RoundedRectangle(cornerRadius: 11, style: .continuous)
-                                .fill(active ? target.accentColor.opacity(0.45) : Color.white.opacity(0.08))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 11, style: .continuous)
-                                        .stroke(active ? target.accentColor : Color.white.opacity(0.14), lineWidth: active ? 1.5 : 0.75)
-                                )
-                        )
-                        .scaleEffect(active ? 1.04 : 1.0)
-                        .animation(.smooth(duration: 0.14), value: active)
-                        .onDrop(
-                            of: SpandixDropRouter.supportedTypes,
-                            isTargeted: Binding(
-                                get: { dropTargetedAction == target },
-                                set: { isTargeted in
-                                    if isTargeted {
-                                        dropTargetedAction = target
-                                    } else if dropTargetedAction == target {
-                                        dropTargetedAction = nil
-                                    }
-                                }
-                            )
-                        ) { providers in
-                            vm.dropEvent = true
-                            SpandixDropRouter.perform(target: target, providers: providers) { message in
-                                showDropFeedbackBanner(message)
+            VStack(spacing: 0) {
+                Spacer(minLength: topClearance)
+
+                if let feedback = dropFeedbackBanner, !vm.dragDetectorTargeting, dropTargetedAction == nil {
+                    HStack(spacing: 6) {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(.green)
+                        Text(feedback)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(.white)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                } else {
+                    HStack(spacing: 10) {
+                        ForEach(SpandixDropActionTarget.allCases) { target in
+                            let active = dropTargetedAction == target
+                            HStack(spacing: 6) {
+                                Image(systemName: target.systemImage)
+                                    .font(.system(size: 12, weight: .semibold))
+                                Text(target.label)
+                                    .font(.system(size: 11.5, weight: .semibold))
+                                    .lineLimit(1)
                             }
-                            dropTargetedAction = nil
-                            vm.dragDetectorTargeting = false
-                            vm.dropEvent = false
-                            return true
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity, minHeight: 38)
+                            .padding(.horizontal, 10)
+                            .background(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .fill(active ? target.accentColor.opacity(0.45) : Color.white.opacity(0.09))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                            .stroke(active ? target.accentColor : Color.white.opacity(0.16), lineWidth: active ? 1.5 : 0.75)
+                                    )
+                            )
+                            .scaleEffect(active ? 1.03 : 1.0)
+                            .animation(.smooth(duration: 0.14), value: active)
+                            .onDrop(
+                                of: SpandixDropRouter.supportedTypes,
+                                isTargeted: Binding(
+                                    get: { dropTargetedAction == target },
+                                    set: { isTargeted in
+                                        if isTargeted {
+                                            dropTargetedAction = target
+                                        } else if dropTargetedAction == target {
+                                            dropTargetedAction = nil
+                                        }
+                                    }
+                                )
+                            ) { providers in
+                                vm.dropEvent = true
+                                SpandixDropRouter.perform(target: target, providers: providers) { message in
+                                    showDropFeedbackBanner(message)
+                                }
+                                dropTargetedAction = nil
+                                vm.dragDetectorTargeting = false
+                                vm.dropEvent = false
+                                return true
+                            }
                         }
                     }
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, 10)
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 8)
             }
         }
     }
@@ -3115,6 +3123,8 @@ struct ContentView: View {
                 await MainActor.run {
                     guard self.vm.notchState == .closed,
                           self.isHovering,
+                          !self.isClosedMultiDropHUDVisible,
+                          !self.vm.anyDropZoneTargeting,
                           !self.recordingManager.isRecording,
                           !self.recordingLiveActivityVisibleOnClosedNotch,
                           !self.isCallLiveActivityVisibleOnClosedNotch,
@@ -3245,11 +3255,14 @@ struct ContentView: View {
         let placement = closedActivityPlacement
         let surfaceWidth = (placement == .retracted ? retractedClosedContentWidth : closedContentWidth)
             + notchHorizontalPadding * 2
-        let width = max(max(closedWidth, recordingSize?.width ?? 0) + 24, surfaceWidth)
+        let dropOverlayWidth: CGFloat = isClosedMultiDropHUDVisible ? max(vm.closedNotchSize.width + 260, 520) : 0
+        let dropOverlayHeight: CGFloat = isClosedMultiDropHUDVisible ? max(vm.effectiveClosedNotchHeight + 56, 94) : 0
+        let width = max(max(max(closedWidth, recordingSize?.width ?? 0) + 24, surfaceWidth), dropOverlayWidth)
+        let effectiveHeight = max(height, dropOverlayHeight)
         // Gathered wings move the whole surface to one side (see
         // `closedSurfaceOffset`); the hit area moves with it.
         let minX = screen.frame.midX + closedSurfaceOffset - width / 2
-        let minY = screen.frame.maxY - height - pillTopOffset
+        let minY = screen.frame.maxY - effectiveHeight - pillTopOffset
 
         return location.x >= minX && location.x <= minX + width
             && location.y >= minY && location.y <= screen.frame.maxY

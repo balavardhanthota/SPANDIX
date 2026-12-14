@@ -140,6 +140,7 @@ enum SpandixDropRouter {
     static func perform(
         target: SpandixDropActionTarget,
         providers: [NSItemProvider],
+        openDestination: Bool = true,
         onFeedback: ((String) -> Void)? = nil
     ) {
         Task { @MainActor in
@@ -148,22 +149,14 @@ enum SpandixDropRouter {
 
             switch target {
             case .airDrop:
-                var shareItems: [Any] = payload.fileURLs
-                if shareItems.isEmpty {
-                    shareItems = payload.webURLs
+                // Stage into Shelf so the user can inspect the files/links first and click
+                // "Send via AirDrop" from inside the open notch (with 1-click preview/cancel).
+                ShelfStateViewModel.shared.load(providers)
+                if openDestination {
+                    DynamicIslandViewCoordinator.shared.currentView = .shelf
+                    AppDelegate.shared?.primaryActiveViewModel.open(target: .shelf)
                 }
-                if let service = NSSharingService(named: .sendViaAirDrop),
-                   service.canPerform(withItems: shareItems),
-                   !shareItems.isEmpty {
-                    service.perform(withItems: shareItems)
-                    onFeedback?("Sent to AirDrop")
-                } else if !payload.fileURLs.isEmpty {
-                    AirDrop(files: payload.fileURLs).begin()
-                    onFeedback?("Sent to AirDrop")
-                } else if let text = payload.webURLs.first?.absoluteString ?? payload.texts.first {
-                    copyToPasteboard(text)
-                    onFeedback?("Copied (AirDrop takes files)")
-                }
+                onFeedback?("Staged for AirDrop — Review & Share")
 
             case .photos:
                 var addedCount = 0
@@ -182,10 +175,19 @@ enum SpandixDropRouter {
                 }
                 if addedCount > 0 {
                     Defaults[.showHomeWorkspaceHub] = true
+                    Defaults[.showHomeWidgetPhotos] = true
                     Defaults[.homeHubMode] = .photos
+                    if openDestination {
+                        DynamicIslandViewCoordinator.shared.currentView = .home
+                        AppDelegate.shared?.primaryActiveViewModel.open(target: .home)
+                    }
                     onFeedback?("Saved to Photos")
                 } else {
                     ShelfStateViewModel.shared.load(providers)
+                    if openDestination {
+                        DynamicIslandViewCoordinator.shared.currentView = .shelf
+                        AppDelegate.shared?.primaryActiveViewModel.open(target: .shelf)
+                    }
                     onFeedback?("Saved to Shelf")
                 }
 
@@ -193,18 +195,38 @@ enum SpandixDropRouter {
                 if let url = payload.webURLs.first {
                     copyToPasteboard(url.absoluteString)
                     pinWebURL(url)
+                    Defaults[.showHomeWorkspaceHub] = true
+                    Defaults[.showHomeWidgetLinksDrop] = true
+                    Defaults[.homeHubMode] = .dropZone
+                    if openDestination {
+                        DynamicIslandViewCoordinator.shared.currentView = .home
+                        AppDelegate.shared?.primaryActiveViewModel.open(target: .home)
+                    }
                     onFeedback?("Link Copied & Pinned")
                 } else if let text = payload.texts.first {
                     copyToPasteboard(text)
+                    if openDestination, Defaults[.enableClipboardManager] {
+                        DynamicIslandViewCoordinator.shared.currentView = .clipboard
+                        AppDelegate.shared?.primaryActiveViewModel.open(target: .clipboard)
+                    }
                     onFeedback?("Copied to Clipboard")
                 } else if let imageData = payload.imageData,
                           let image = NSImage(data: imageData) {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.writeObjects([image])
+                    if openDestination, Defaults[.enableClipboardManager] {
+                        DynamicIslandViewCoordinator.shared.currentView = .clipboard
+                        AppDelegate.shared?.primaryActiveViewModel.open(target: .clipboard)
+                    }
                     onFeedback?("Image Copied")
                 } else if let firstFile = payload.fileURLs.first {
                     copyToPasteboard(firstFile.path)
                     ShelfStateViewModel.shared.load(providers)
+                    if openDestination {
+                        let targetTab: NotchViews = Defaults[.enableClipboardManager] ? .clipboard : .shelf
+                        DynamicIslandViewCoordinator.shared.currentView = targetTab
+                        AppDelegate.shared?.primaryActiveViewModel.open(target: targetTab)
+                    }
                     onFeedback?("Path Copied & Saved")
                 }
             }

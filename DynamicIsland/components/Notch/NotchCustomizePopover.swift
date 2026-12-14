@@ -33,6 +33,15 @@ struct NotchCustomizePopover: View {
     @Default(.showStandardMediaControls) private var showStandardMediaControls
     @Default(.enableLyrics) private var enableLyrics
     @Default(.showDropTargetsOnDrag) private var showDropTargetsOnDrag
+    @Default(.showHomeWidgetCalendar) private var showWidgetCalendar
+    @Default(.showHomeWidgetMeetings) private var showWidgetMeetings
+    @Default(.showHomeWidgetNotes) private var showWidgetNotes
+    @Default(.showHomeWidgetTasks) private var showWidgetTasks
+    @Default(.showHomeWidgetApps) private var showWidgetApps
+    @Default(.showHomeWidgetPhotos) private var showWidgetPhotos
+    @Default(.showHomeWidgetShortcuts) private var showWidgetShortcuts
+    @Default(.showHomeWidgetContacts) private var showWidgetContacts
+    @Default(.showHomeWidgetLinksDrop) private var showWidgetLinksDrop
 
     // Sizing
     @Default(.openNotchWidth) private var openNotchWidth
@@ -107,11 +116,25 @@ struct NotchCustomizePopover: View {
         VStack(alignment: .leading, spacing: 6) {
             sectionTitle("Home Widgets")
             Toggle("Mirror (Camera Widget)", isOn: $showMirror)
-            Toggle("Calendar & Meetings", isOn: $showCalendar)
-            Toggle("SPANDIX Home Hub (Apps, Photos, Contacts, Links)", isOn: $showHomeWorkspaceHub)
+            Toggle("Calendar", isOn: $showCalendar)
+            Toggle("SPANDIX Home Hub", isOn: $showHomeWorkspaceHub)
             Toggle("Media Player", isOn: $showStandardMediaControls)
                 .disabled(enableMinimalisticUI)
             Toggle("Show Lyrics", isOn: $enableLyrics)
+
+            if showHomeWorkspaceHub {
+                Divider().padding(.vertical, 2)
+                sectionTitle("Home Hub Modules")
+                Toggle("Calendar Panel", isOn: $showWidgetCalendar)
+                Toggle("Meetings (Add & Join)", isOn: $showWidgetMeetings)
+                Toggle("Quick Notes", isOn: $showWidgetNotes)
+                Toggle("Tasks Checklist", isOn: $showWidgetTasks)
+                Toggle("App Switcher", isOn: $showWidgetApps)
+                Toggle("Photos Frame", isOn: $showWidgetPhotos)
+                Toggle("Apple Shortcuts", isOn: $showWidgetShortcuts)
+                Toggle("Favorite Contacts", isOn: $showWidgetContacts)
+                Toggle("Links & Drop Bar", isOn: $showWidgetLinksDrop)
+            }
         }
         .font(.system(size: 12))
     }

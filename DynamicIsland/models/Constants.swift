@@ -1874,5 +1874,18 @@ extension Defaults.Keys {
     static let homePinnedShortcuts = Key<[String]>("homePinnedShortcuts", default: [])
     static let homeFavoriteContacts = Key<[SpandixFavoriteContact]>("homeFavoriteContacts", default: [])
     static let homePinnedLinks = Key<[SpandixPinnedLink]>("homePinnedLinks", default: [])
+    static let homeQuickNotes = Key<[SpandixQuickNote]>("homeQuickNotes", default: [])
+    static let homeQuickTasks = Key<[SpandixQuickTask]>("homeQuickTasks", default: [])
     static let showDropTargetsOnDrag = Key<Bool>("showDropTargetsOnDrag", default: true)
+
+    // Individual Home Hub Widget Toggles
+    static let showHomeWidgetCalendar = Key<Bool>("showHomeWidgetCalendar", default: true)
+    static let showHomeWidgetMeetings = Key<Bool>("showHomeWidgetMeetings", default: true)
+    static let showHomeWidgetNotes = Key<Bool>("showHomeWidgetNotes", default: true)
+    static let showHomeWidgetTasks = Key<Bool>("showHomeWidgetTasks", default: true)
+    static let showHomeWidgetApps = Key<Bool>("showHomeWidgetApps", default: true)
+    static let showHomeWidgetPhotos = Key<Bool>("showHomeWidgetPhotos", default: true)
+    static let showHomeWidgetShortcuts = Key<Bool>("showHomeWidgetShortcuts", default: true)
+    static let showHomeWidgetContacts = Key<Bool>("showHomeWidgetContacts", default: true)
+    static let showHomeWidgetLinksDrop = Key<Bool>("showHomeWidgetLinksDrop", default: true)
 }

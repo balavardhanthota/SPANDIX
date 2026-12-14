@@ -57,6 +57,8 @@ struct ShelfView: View {
     @StateObject private var quickLookService = QuickLookService()
     @State private var autoCloseToken = UUID()
     @State private var viewportSize: CGSize = .zero
+    @State private var activeDropTarget: SpandixDropActionTarget?
+    @State private var openDropToast: String?
     private let spacing: CGFloat = 8
 
     var body: some View {
@@ -64,10 +66,15 @@ struct ShelfView: View {
             FileShareView()
                 .aspectRatio(1, contentMode: .fit)
                 .environmentObject(vm)
-            panel
-                .onDrop(of: [.fileURL, .url, .utf8PlainText, .plainText, .data], isTargeted: $vm.dragDetectorTargeting) { providers in
-                    handleDrop(providers: providers)
+            VStack(spacing: 8) {
+                if !tvm.items.isEmpty || activeDropTarget != nil {
+                    shelfActionBar
                 }
+                panel
+                    .onDrop(of: SpandixDropRouter.supportedTypes, isTargeted: $vm.dragDetectorTargeting) { providers in
+                        handleDrop(providers: providers)
+                    }
+            }
         }
         // Bind Quick Look to shelf selection. Skipped mid-marquee so a sweep
         // doesn't spawn a resolve Task per intermediate selection.
@@ -146,20 +153,102 @@ struct ShelfView: View {
             .contentShape(Rectangle())
     }
 
+    private var shelfActionBar: some View {
+        HStack(spacing: 8) {
+            if !tvm.items.isEmpty {
+                Button {
+                    Task { @MainActor in
+                        var urls: [URL] = []
+                        for item in tvm.items {
+                            if let fileURL = await tvm.resolveFileURLAsync(for: item) {
+                                urls.append(fileURL)
+                            } else if case .link(let linkURL) = item.kind {
+                                urls.append(linkURL)
+                            }
+                        }
+                        if !urls.isEmpty {
+                            AirDrop(files: urls).begin()
+                        }
+                    }
+                } label: {
+                    Label("Share \(tvm.items.count) via AirDrop", systemImage: "airdrop")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(Capsule().fill(SpandixBrand.Colors.electricBlue.opacity(0.36)))
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    tvm.items.forEach { tvm.remove($0) }
+                } label: {
+                    Label("Clear", systemImage: "trash")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.75))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 5)
+                        .background(Capsule().fill(Color.white.opacity(0.08)))
+                }
+                .buttonStyle(.plain)
+            }
+
+            if let openDropToast {
+                Text(openDropToast)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.green)
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
     var content: some View {
         Group {
             if tvm.isEmpty {
                 VStack(spacing: 10) {
-                    Image(systemName: "tray.and.arrow.down")
-                        .symbolVariant(.fill)
-                        .symbolRenderingMode(.hierarchical)
-                        .foregroundStyle(.white, .gray)
-                        .imageScale(.large)
-                    
-                    Text("Drop files here")
-                        .foregroundStyle(.gray)
-                        .font(.system(.title3, design: .rounded))
-                        .fontWeight(.medium)
+                    Text("Drop onto a target below")
+                        .foregroundStyle(.white.opacity(0.78))
+                        .font(.system(size: 12.5, weight: .semibold, design: .rounded))
+
+                    HStack(spacing: 8) {
+                        ForEach(SpandixDropActionTarget.allCases) { target in
+                            let targeted = activeDropTarget == target
+                            VStack(spacing: 4) {
+                                Image(systemName: target.systemImage)
+                                    .font(.system(size: 16, weight: .semibold))
+                                    .foregroundStyle(targeted ? .white : target.accentColor)
+                                Text(target.label)
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundStyle(.white)
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 58)
+                            .background(
+                                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                    .fill(targeted ? target.accentColor.opacity(0.38) : Color.white.opacity(0.06))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                            .stroke(targeted ? target.accentColor : Color.white.opacity(0.14), lineWidth: targeted ? 1.5 : 0.75)
+                                    )
+                            )
+                            .onDrop(
+                                of: SpandixDropRouter.supportedTypes,
+                                isTargeted: Binding(
+                                    get: { activeDropTarget == target },
+                                    set: { hit in
+                                        if hit { activeDropTarget = target }
+                                        else if activeDropTarget == target { activeDropTarget = nil }
+                                    }
+                                )
+                            ) { providers in
+                                vm.dropEvent = true
+                                SpandixDropRouter.perform(target: target, providers: providers, openDestination: target != .airDrop) { msg in
+                                    openDropToast = msg
+                                }
+                                activeDropTarget = nil
+                                return true
+                            }
+                        }
+                    }
                 }
             } else {
                 ScrollView(.horizontal) {

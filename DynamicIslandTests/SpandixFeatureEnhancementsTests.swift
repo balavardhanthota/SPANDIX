@@ -173,4 +173,20 @@ final class SpandixFeatureEnhancementsTests: XCTestCase {
         let token = AccessibilityPermissionStore.currentBuildPromptToken()
         XCTAssertFalse(token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
     }
+
+    func testQuickNoteAndTaskModelsAndAllHubModesPresent() {
+        let note = SpandixQuickNote(title: "Standup", body: "Share release status", isPinned: true)
+        XCTAssertEqual(note.title, "Standup")
+        XCTAssertTrue(note.isPinned)
+
+        var task = SpandixQuickTask(title: "Review PR")
+        XCTAssertFalse(task.isCompleted)
+        task.isCompleted.toggle()
+        XCTAssertTrue(task.isCompleted)
+
+        let expectedModes: Set<SpandixHomeHubMode> = [
+            .calendar, .meetings, .notes, .tasks, .apps, .photos, .shortcuts, .contacts, .dropZone
+        ]
+        XCTAssertEqual(Set(SpandixHomeHubMode.allCases), expectedModes)
+    }
 }

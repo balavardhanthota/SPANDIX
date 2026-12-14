@@ -5448,9 +5448,13 @@ struct Appearance: View {
 
             Section {
                 Defaults.Toggle(key: .showHomeWorkspaceHub) {
-                    Text("Show SPANDIX Home Hub (Apps, Photos, Shortcuts, Contacts, Drop)")
+                    Text("Show SPANDIX Home Hub")
                 }
                 .settingsHighlight(id: highlightID("Home Hub"))
+
+                Defaults.Toggle(key: .showDropTargetsOnDrag) {
+                    Text("Show 3-target Drop Bar on drag (AirDrop, Photos, Copy)")
+                }
 
                 if Defaults[.showHomeWorkspaceHub] {
                     Picker("Default Home Hub Panel", selection: Binding(
@@ -5462,10 +5466,20 @@ struct Appearance: View {
                         }
                     }
 
+                    Defaults.Toggle(key: .showHomeWidgetCalendar) { Text("Enable Calendar panel") }
+                    Defaults.Toggle(key: .showHomeWidgetMeetings) { Text("Enable Meetings (Add & Join)") }
+                    Defaults.Toggle(key: .showHomeWidgetNotes) { Text("Enable Quick Notes") }
+                    Defaults.Toggle(key: .showHomeWidgetTasks) { Text("Enable Tasks Checklist") }
+                    Defaults.Toggle(key: .showHomeWidgetApps) { Text("Enable Quick App Switcher") }
+                    Defaults.Toggle(key: .showHomeWidgetPhotos) { Text("Enable Photos Frame") }
+                    Defaults.Toggle(key: .showHomeWidgetShortcuts) { Text("Enable Mac Shortcuts") }
+                    Defaults.Toggle(key: .showHomeWidgetContacts) { Text("Enable Favorite Contacts") }
+                    Defaults.Toggle(key: .showHomeWidgetLinksDrop) { Text("Enable Links & Drop Bar") }
+
                     HStack {
                         Text("Local Items Saved")
                         Spacer()
-                        Text("\(Defaults[.homePinnedApps].count) apps • \(Defaults[.homePinnedPhotoPaths].count) photos • \(Defaults[.homePinnedShortcuts].count) shortcuts • \(Defaults[.homeFavoriteContacts].count) contacts")
+                        Text("\(Defaults[.homePinnedApps].count) apps • \(Defaults[.homePinnedPhotoPaths].count) photos • \(Defaults[.homeQuickNotes].count) notes • \(Defaults[.homeQuickTasks].count) tasks • \(Defaults[.homePinnedLinks].count) links")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -5473,7 +5487,7 @@ struct Appearance: View {
             } header: {
                 Text("Home Hub & Quick Widgets")
             } footer: {
-                Text("Switch quickly between Calendar, Apps, Personal Photos, Mac Shortcuts, Favorite Contacts (Call / FaceTime / Message / Find My), and AirDrop right inside the open notch. All data stays local.")
+                Text("Enable or hide each widget individually inside SPANDIX's open notch or Customize popover. Meetings sync locally with Apple Calendar; Notes, Tasks, Photos, Apps, Links, and Contacts remain strictly on-device.")
             }
 
             notchWidthControls()

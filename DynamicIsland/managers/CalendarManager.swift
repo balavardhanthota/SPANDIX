@@ -407,6 +407,41 @@ class CalendarManager: ObservableObject {
         await calendarService.setReminderCompleted(reminderID: reminderID, completed: completed)
         await updateEvents(force: true)
     }
+
+    func createMeeting(
+        title: String,
+        startDate: Date,
+        durationMinutes: Int,
+        meetingURLString: String?,
+        notes: String?,
+        calendarID: String?
+    ) async -> Result<Void, Error> {
+        let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedTitle.isEmpty else {
+            return .failure(NSError(
+                domain: "SPANDIX.Calendar",
+                code: 3,
+                userInfo: [NSLocalizedDescriptionKey: "Meeting title cannot be empty."]
+            ))
+        }
+        let endDate = startDate.addingTimeInterval(TimeInterval(max(5, durationMinutes) * 60))
+        let trimmedURL = meetingURLString?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let parsedURL = trimmedURL.isEmpty ? nil : URL(string: trimmedURL)
+        let result = await calendarService.createEvent(
+            title: trimmedTitle,
+            startDate: startDate,
+            endDate: endDate,
+            notes: notes?.trimmingCharacters(in: .whitespacesAndNewlines),
+            url: parsedURL,
+            calendarID: calendarID
+        )
+        if case .success = result {
+            await reloadCalendarAndReminderLists()
+            await updateEvents(force: true)
+            await updateLockScreenEvents(force: true)
+        }
+        return result
+    }
 }
 
 // MARK: - Event Fetch Limiter
