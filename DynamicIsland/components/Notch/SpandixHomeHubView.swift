@@ -495,6 +495,8 @@ struct SpandixHomeHubView<CalendarContent: View>: View {
     @State private var newNoteBody = ""
     @State private var copiedNoteID: UUID?
     @State private var newTaskTitle = ""
+    @State private var showNewTaskPopover = false
+    @State private var popoverTaskTitle = ""
     @State private var newContactName: String = ""
     @State private var newContactHandle: String = ""
     @State private var newContactRelation: String = ""
@@ -504,6 +506,7 @@ struct SpandixHomeHubView<CalendarContent: View>: View {
     @State private var shortcutsAutoCloseToken = UUID()
     @State private var meetingAutoCloseToken = UUID()
     @State private var notesAutoCloseToken = UUID()
+    @State private var tasksAutoCloseToken = UUID()
 
     private var visibleModes: [SpandixHomeHubMode] {
         var list: [SpandixHomeHubMode] = []
@@ -573,6 +576,9 @@ struct SpandixHomeHubView<CalendarContent: View>: View {
         }
         .onChange(of: showNewNotePopover) { _, presented in
             vm.setAutoCloseSuppression(presented, token: notesAutoCloseToken)
+        }
+        .onChange(of: showNewTaskPopover) { _, presented in
+            vm.setAutoCloseSuppression(presented, token: tasksAutoCloseToken)
         }
     }
 
@@ -918,14 +924,29 @@ struct SpandixHomeHubView<CalendarContent: View>: View {
                 TextField("New task…", text: $newTaskTitle)
                     .textFieldStyle(.roundedBorder)
                     .font(.system(size: 11))
+                    .onTapGesture {
+                        NSApp.activate(ignoringOtherApps: true)
+                        NSApp.keyWindow?.makeKey()
+                    }
                     .onSubmit { addQuickTask() }
 
-                Button(action: addQuickTask) {
+                Button {
+                    let trimmed = newTaskTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if trimmed.isEmpty {
+                        showNewTaskPopover.toggle()
+                    } else {
+                        addQuickTask()
+                    }
+                } label: {
                     Image(systemName: "plus.circle.fill")
                         .font(.system(size: 16))
                         .foregroundStyle(SpandixBrand.Colors.electricBlue)
                 }
                 .buttonStyle(.plain)
+                .help("Add Task")
+                .popover(isPresented: $showNewTaskPopover, arrowEdge: .bottom) {
+                    newTaskPopover
+                }
 
                 if quickTasks.contains(where: \.isCompleted) {
                     Button {
@@ -941,16 +962,21 @@ struct SpandixHomeHubView<CalendarContent: View>: View {
             }
 
             if quickTasks.isEmpty {
-                VStack(spacing: 3) {
-                    Image(systemName: "checklist")
-                        .font(.system(size: 16))
-                        .foregroundStyle(SpandixBrand.Colors.electricBlue)
-                    Text("Add a task above & press Return")
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.white.opacity(0.6))
+                Button {
+                    showNewTaskPopover = true
+                } label: {
+                    VStack(spacing: 3) {
+                        Image(systemName: "checklist")
+                            .font(.system(size: 16))
+                            .foregroundStyle(SpandixBrand.Colors.electricBlue)
+                        Text("Click + or type above to add a task")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.white.opacity(0.75))
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: 72)
+                    .background(RoundedRectangle(cornerRadius: 9).fill(Color.white.opacity(0.05)))
                 }
-                .frame(maxWidth: .infinity, maxHeight: 72)
-                .background(RoundedRectangle(cornerRadius: 9).fill(Color.white.opacity(0.05)))
+                .buttonStyle(.plain)
             } else {
                 Text("\(pendingCount) remaining")
                     .font(.system(size: 9.5, weight: .medium))
@@ -997,6 +1023,36 @@ struct SpandixHomeHubView<CalendarContent: View>: View {
                 .frame(maxHeight: 68)
             }
         }
+    }
+
+    private var newTaskPopover: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Add Task")
+                .font(.headline)
+            TextField("Task title (e.g. Send release build)", text: $popoverTaskTitle)
+                .textFieldStyle(.roundedBorder)
+                .onSubmit {
+                    savePopoverTask()
+                }
+            HStack {
+                Spacer()
+                Button("Add Task") {
+                    savePopoverTask()
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(popoverTaskTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        }
+        .padding(14)
+        .frame(width: 240)
+    }
+
+    private func savePopoverTask() {
+        let trimmed = popoverTaskTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        quickTasks.insert(SpandixQuickTask(title: trimmed), at: 0)
+        popoverTaskTitle = ""
+        showNewTaskPopover = false
     }
 
     private func addQuickTask() {

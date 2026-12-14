@@ -5456,6 +5456,10 @@ struct Appearance: View {
                     Text("Show 3-target Drop Bar on drag (AirDrop, Photos, Copy)")
                 }
 
+                Defaults.Toggle(key: .showMinimalisticQuickBar) {
+                    Text("Show Quick Hub bar inside Minimalistic UI")
+                }
+
                 if Defaults[.showHomeWorkspaceHub] {
                     Picker("Default Home Hub Panel", selection: Binding(
                         get: { Defaults[.homeHubMode] },

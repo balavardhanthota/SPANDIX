@@ -46,6 +46,10 @@ struct MinimalisticMusicPlayerView: View {
     @Default(.enableReminderLiveActivity) private var enableReminderLiveActivity
     @Default(.enableLyrics) private var enableLyrics
     @Default(.timerPresets) private var timerPresets
+    @Default(.showMinimalisticQuickBar) private var showMinimalisticQuickBar
+    @Default(.homeQuickTasks) private var homeQuickTasks
+    @State private var activeMinimalisticHubMode: SpandixHomeHubMode?
+    @State private var quickHubAutoCloseToken = UUID()
     private let seekInterval: TimeInterval = 10
     private let skipMagnitude: CGFloat = 8
 
@@ -65,6 +69,11 @@ struct MinimalisticMusicPlayerView: View {
                 }
 
                 Spacer(minLength: 0)
+
+                if showMinimalisticQuickBar {
+                    minimalisticQuickHubDock
+                        .padding(.bottom, 6)
+                }
 
                 timerCountdownSection
 
@@ -149,6 +158,11 @@ struct MinimalisticMusicPlayerView: View {
                 if shouldReserveLyricsSpace {
                     lyricsView
                         .padding(.top, 10)
+                }
+
+                if showMinimalisticQuickBar {
+                    minimalisticQuickHubDock
+                        .padding(.top, 6)
                 }
 
                 timerCountdownSection
@@ -368,6 +382,78 @@ struct MinimalisticMusicPlayerView: View {
         }
     }
 
+    private var minimalisticQuickHubDock: some View {
+        let pendingTasksCount = homeQuickTasks.filter { !$0.isCompleted }.count
+        let dockItems: [(mode: SpandixHomeHubMode, shortLabel: String)] = [
+            (.tasks, pendingTasksCount > 0 ? "Tasks (\(pendingTasksCount))" : "Tasks"),
+            (.meetings, "Meetings"),
+            (.notes, "Notes"),
+            (.contacts, "Contacts"),
+            (.dropZone, "Drop")
+        ]
+
+        return HStack(spacing: 5) {
+            ForEach(dockItems, id: \.mode) { item in
+                let isPresented = activeMinimalisticHubMode == item.mode
+                Button {
+                    AppDelegate.shared?.cancelPendingNotchAutoClose()
+                    Defaults[.homeHubMode] = item.mode
+                    if isPresented {
+                        activeMinimalisticHubMode = nil
+                    } else {
+                        activeMinimalisticHubMode = item.mode
+                    }
+                } label: {
+                    HStack(spacing: 3) {
+                        Image(systemName: item.mode.systemImage)
+                            .font(.system(size: 9.5, weight: .semibold))
+                        Text(item.shortLabel)
+                            .font(.system(size: 10, weight: .medium))
+                            .lineLimit(1)
+                    }
+                    .foregroundStyle(isPresented ? .white : .white.opacity(0.75))
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 4)
+                    .background(
+                        Capsule()
+                            .fill(isPresented ? SpandixBrand.Colors.electricBlue.opacity(0.35) : Color.white.opacity(0.08))
+                    )
+                }
+                .buttonStyle(.plain)
+                .popover(
+                    isPresented: Binding(
+                        get: { activeMinimalisticHubMode == item.mode },
+                        set: { presented in
+                            if !presented && activeMinimalisticHubMode == item.mode {
+                                activeMinimalisticHubMode = nil
+                            }
+                        }
+                    ),
+                    arrowEdge: .bottom
+                ) {
+                    SpandixHomeHubView {
+                        CalendarView()
+                    }
+                    .padding(12)
+                    .frame(width: 290, height: 175)
+                    .background(Color.black.opacity(0.92))
+                    .environmentObject(vm)
+                    .onAppear {
+                        vm.setAutoCloseSuppression(true, token: quickHubAutoCloseToken)
+                    }
+                    .onDisappear {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                            vm.setAutoCloseSuppression(activeMinimalisticHubMode != nil, token: quickHubAutoCloseToken)
+                        }
+                    }
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .frame(height: 26)
+        .padding(.horizontal, 4)
+    }
+
     private func calculateDynamicHeight() -> CGFloat {
         let isDynamicIsland = shouldUseDynamicIslandMode(for: vm.screen)
 
@@ -378,6 +464,9 @@ struct MinimalisticMusicPlayerView: View {
 
             if shouldReserveLyricsSpace {
                 height += 10 + 40 // lyrics padding + estimated height (increased for 2-line lyrics)
+            }
+            if showMinimalisticQuickBar {
+                height += 32
             }
             if shouldShowTimerCountdown {
                 height += minimalisticTimerCountdownBlockHeight
@@ -402,6 +491,9 @@ struct MinimalisticMusicPlayerView: View {
 
         if shouldReserveLyricsSpace {
             height += 10 + 40
+        }
+        if showMinimalisticQuickBar {
+            height += 32
         }
         if shouldShowTimerCountdown {
             height += minimalisticTimerCountdownBlockHeight

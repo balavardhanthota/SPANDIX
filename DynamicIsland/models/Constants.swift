@@ -1888,4 +1888,5 @@ extension Defaults.Keys {
     static let showHomeWidgetShortcuts = Key<Bool>("showHomeWidgetShortcuts", default: true)
     static let showHomeWidgetContacts = Key<Bool>("showHomeWidgetContacts", default: true)
     static let showHomeWidgetLinksDrop = Key<Bool>("showHomeWidgetLinksDrop", default: true)
+    static let showMinimalisticQuickBar = Key<Bool>("showMinimalisticQuickBar", default: true)
 }

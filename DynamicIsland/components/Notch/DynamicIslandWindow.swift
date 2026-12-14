@@ -88,7 +88,11 @@ func notchTabTakesKeyboardInput(_ view: NotchViews, arrowKeySeekEnabled: Bool) -
     case .terminal, .notes, .clipboard, .shelf, .timer, .extensionExperience:
         return true
     case .home:
-        return arrowKeySeekEnabled
+        if arrowKeySeekEnabled {
+            return true
+        }
+        return Defaults[.showHomeWorkspaceHub]
+            && (Defaults[.homeHubMode] == .tasks || Defaults[.homeHubMode] == .notes || Defaults[.homeHubMode] == .contacts)
     case .stats, .llmUsage, .colorPicker:
         return false
     }

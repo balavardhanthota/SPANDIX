@@ -265,6 +265,10 @@ func minimalisticOpenNotchSize(isDynamicIslandMode: Bool) -> CGSize {
     if Defaults[.enableLyrics] && !MusicManager.shared.isAdvertisement {
         size.height += minimalisticLyricsExtraHeight
     }
+
+    if Defaults[.showMinimalisticQuickBar] {
+        size.height += 34
+    }
     
     let reminderCount = ReminderLiveActivityManager.shared.activeWindowReminders.count
     if reminderCount > 0 {

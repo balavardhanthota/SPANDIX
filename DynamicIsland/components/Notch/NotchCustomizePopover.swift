@@ -118,6 +118,11 @@ struct NotchCustomizePopover: View {
             Toggle("Mirror (Camera Widget)", isOn: $showMirror)
             Toggle("Calendar", isOn: $showCalendar)
             Toggle("SPANDIX Home Hub", isOn: $showHomeWorkspaceHub)
+            if enableMinimalisticUI {
+                Defaults.Toggle(key: .showMinimalisticQuickBar) {
+                    Text("Minimalistic Quick Bar (Tasks, Notes, Meetings)")
+                }
+            }
             Toggle("Media Player", isOn: $showStandardMediaControls)
                 .disabled(enableMinimalisticUI)
             Toggle("Show Lyrics", isOn: $enableLyrics)

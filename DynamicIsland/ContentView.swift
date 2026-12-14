@@ -209,9 +209,11 @@ struct ContentView: View {
         }
 
         if isClosedMultiDropHUDVisible {
-            let clearHeight: CGFloat = isNonNotchScreen ? 68 : max(vm.effectiveClosedNotchHeight + 56, 94)
+            let clearHeight: CGFloat = (isNonNotchScreen || isDynamicIslandMode)
+                ? 76
+                : max(vm.effectiveClosedNotchHeight + 66, 106)
             return CGSize(
-                width: max(baseSize.width, max(vm.closedNotchSize.width + 260, 520)),
+                width: max(baseSize.width, max(vm.closedNotchSize.width + 280, 520)),
                 height: max(baseSize.height, clearHeight)
             )
         }
@@ -292,6 +294,7 @@ struct ContentView: View {
     @State private var dropTargetedAction: SpandixDropActionTarget?
     @State private var dropFeedbackBanner: String?
     @State private var dropFeedbackClearTask: Task<Void, Never>?
+    @State private var dragAutoOpenTask: Task<Void, Never>?
     @Default(.showDropTargetsOnDrag) private var showDropTargetsOnDrag
 
     private var isClosedMultiDropHUDVisible: Bool {
@@ -742,6 +745,14 @@ struct ContentView: View {
         if isDynamicIslandMode {
             return AnyShape(currentPillShape)
         }
+        if isClosedMultiDropHUDVisible {
+            return AnyShape(
+                NotchShape(
+                    topCornerRadius: max(activeCornerRadiusInsets.closed.top, 10),
+                    bottomCornerRadius: 22
+                )
+            )
+        }
         if vm.notchState == .closed && isSneakPeekVisibleOnCurrentScreen && Defaults[.inlineHUD] {
             return AnyShape(
                 NotchShape(
@@ -993,16 +1004,17 @@ struct ContentView: View {
     }
 
     private var mainLayoutBase: some View {
-        NotchLayout()
+        let shouldExpandFrame = (vm.notchState == .open || isClosedMultiDropHUDVisible) && !isConnectivityHUDVisible
+        return NotchLayout()
             .frame(
-                minWidth: (vm.notchState == .open && !isConnectivityHUDVisible)
+                minWidth: shouldExpandFrame
                     ? max(0, dynamicNotchSize.width - notchHorizontalPadding * 2)
                     : nil,
-                maxWidth: (vm.notchState == .open && !isConnectivityHUDVisible)
+                maxWidth: shouldExpandFrame
                     ? max(0, dynamicNotchSize.width - notchHorizontalPadding * 2)
                     : nil,
-                minHeight: (vm.notchState == .open && !isConnectivityHUDVisible)
-                    ? max(0, dynamicNotchSize.height - 12)
+                minHeight: shouldExpandFrame
+                    ? max(0, dynamicNotchSize.height - (vm.notchState == .open ? 12 : 0))
                     : nil,
                 alignment: .top
             )
@@ -2657,6 +2669,8 @@ struct ContentView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .contentShape(Rectangle())
                 .onDrop(of: SpandixDropRouter.supportedTypes, isTargeted: $vm.dragDetectorTargeting) { providers in
+                    dragAutoOpenTask?.cancel()
+                    dragAutoOpenTask = nil
                     // Fallback when dropped outside an individual capsule: route to Copy & Save
                     vm.dropEvent = true
                     SpandixDropRouter.perform(target: .copyAndSave, providers: providers) { message in
@@ -2666,6 +2680,15 @@ struct ContentView: View {
                     dropTargetedAction = nil
                     vm.dropEvent = false
                     return true
+                }
+                .onChange(of: isClosedMultiDropHUDVisible) { _, active in
+                    syncClosedDragAutoOpenTimer(active: active)
+                }
+                .onChange(of: vm.notchState) { _, state in
+                    if state == .open {
+                        dragAutoOpenTask?.cancel()
+                        dragAutoOpenTask = nil
+                    }
                 }
         } else if Defaults[.enableMinimalisticUI] {
             Color.clear
@@ -2708,7 +2731,7 @@ struct ContentView: View {
     @ViewBuilder
     private var closedMultiTargetDropOverlay: some View {
         let topClearance: CGFloat = (!isNonNotchScreen && !isDynamicIslandMode)
-            ? max(vm.effectiveClosedNotchHeight + 2, 34)
+            ? max(vm.effectiveClosedNotchHeight + 8, 42)
             : 10
         ZStack(alignment: .bottom) {
             RoundedRectangle(cornerRadius: isIslandMode ? 24 : 20, style: .continuous)
@@ -2765,6 +2788,8 @@ struct ContentView: View {
                                     }
                                 )
                             ) { providers in
+                                dragAutoOpenTask?.cancel()
+                                dragAutoOpenTask = nil
                                 vm.dropEvent = true
                                 SpandixDropRouter.perform(target: target, providers: providers) { message in
                                     showDropFeedbackBanner(message)
@@ -2780,6 +2805,21 @@ struct ContentView: View {
                     .padding(.bottom, 10)
                 }
             }
+        }
+    }
+
+    private func syncClosedDragAutoOpenTimer(active: Bool) {
+        dragAutoOpenTask?.cancel()
+        dragAutoOpenTask = nil
+        guard active, vm.notchState == .closed, dropFeedbackBanner == nil else { return }
+        dragAutoOpenTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(3.0))
+            guard !Task.isCancelled else { return }
+            guard vm.notchState == .closed,
+                  vm.dragDetectorTargeting || dropTargetedAction != nil else { return }
+            dropTargetedAction = nil
+            vm.dragDetectorTargeting = false
+            openNotch(target: .shelf)
         }
     }
 
