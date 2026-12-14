@@ -1610,7 +1610,11 @@ struct ContentView: View {
                               closedHeight: vm.effectiveClosedNotchHeight,
                               isHovering: isHovering,
                               onAnswer: { callManager.answerCall() },
-                              onHangUp: { callManager.hangUpCall() }
+                              onHangUp: { callManager.hangUpCall() },
+                              onToggleMute: { callManager.toggleMute() },
+                              onToggleVideo: { callManager.toggleFaceTimeVideo() },
+                              onKeypad: { callManager.openKeypad() },
+                              onMore: { callManager.openMoreOptions() }
                           )
                           .transition(.opacity.animation(.smooth(duration: 0.2)))
                       } else if currentScreenExpansionType == .battery
@@ -1836,7 +1840,11 @@ struct ContentView: View {
                           CallExpandedBannerView(
                               call: activeCall,
                               onAnswer: { callManager.answerCall() },
-                              onHangUp: { callManager.hangUpCall() }
+                              onHangUp: { callManager.hangUpCall() },
+                              onToggleMute: { callManager.toggleMute() },
+                              onToggleVideo: { callManager.toggleFaceTimeVideo() },
+                              onKeypad: { callManager.openKeypad() },
+                              onMore: { callManager.openMoreOptions() }
                           )
                           .padding(.bottom, 6)
                       }

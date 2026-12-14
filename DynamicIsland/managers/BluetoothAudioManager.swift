@@ -128,6 +128,7 @@ class BluetoothAudioManager: ObservableObject {
     
     // MARK: - Initialization
     private init() {
+        guard !AppRuntimeEnvironment.isRunningTests else { return }
         print("🎧 [BluetoothAudioManager] Initializing...")
         setupBluetoothObservers()
         setupAirPodsListeningModeObservers()
@@ -2346,7 +2347,7 @@ private final class BluetoothLEBatteryReader: NSObject, CBCentralManagerDelegate
 
     private let timeoutInterval: TimeInterval = 6.0
 
-    private var central: CBCentralManager!
+    private var central: CBCentralManager?
     private var state: State = .idle
     private var pendingLookups: [Lookup] = []
     private var lookupByUUID: [UUID: Lookup] = [:]
@@ -2362,7 +2363,17 @@ private final class BluetoothLEBatteryReader: NSObject, CBCentralManagerDelegate
 
     override init() {
         super.init()
-        central = CBCentralManager(delegate: self, queue: nil)
+    }
+
+    private func ensureCentral() -> CBCentralManager {
+        if let central { return central }
+        let manager = CBCentralManager(
+            delegate: self,
+            queue: nil,
+            options: [CBCentralManagerOptionShowPowerAlertKey: false]
+        )
+        central = manager
+        return manager
     }
 
     func fetchBatteryLevels(for lookups: [Lookup], completion: @escaping ([Result]) -> Void) {
@@ -2376,13 +2387,15 @@ private final class BluetoothLEBatteryReader: NSObject, CBCentralManagerDelegate
             return
         }
 
+        let central = ensureCentral()
+
         state = .requesting
         pendingLookups = lookups
         lookupByUUID = Dictionary(uniqueKeysWithValues: lookups.map { ($0.uuid, $0) })
         self.completion = completion
-    results.removeAll()
-    pendingPeripherals.removeAll()
-    missingUUIDs = Set(lookups.map { $0.uuid })
+        results.removeAll()
+        pendingPeripherals.removeAll()
+        missingUUIDs = Set(lookups.map { $0.uuid })
 
         switch central.state {
         case .poweredOn:
@@ -2492,6 +2505,10 @@ private final class BluetoothLEBatteryReader: NSObject, CBCentralManagerDelegate
     // MARK: - Helpers
 
     private func startRequest() {
+        guard let central else {
+            complete(with: [])
+            return
+        }
         central.stopScan()
 
         let identifiers = Array(missingUUIDs)
@@ -2530,13 +2547,13 @@ private final class BluetoothLEBatteryReader: NSObject, CBCentralManagerDelegate
             peripheral.discoverServices([Self.batteryServiceUUID])
         default:
             readerConnections[peripheral.identifier] = peripheral
-            central.connect(peripheral, options: nil)
+            central?.connect(peripheral, options: nil)
         }
     }
 
     private func releaseConnection(for identifier: UUID) {
         guard let peripheral = readerConnections.removeValue(forKey: identifier) else { return }
-        central.cancelPeripheralConnection(peripheral)
+        central?.cancelPeripheralConnection(peripheral)
     }
 
     private func markPeripheralFinished(_ identifier: UUID) {
@@ -2545,7 +2562,7 @@ private final class BluetoothLEBatteryReader: NSObject, CBCentralManagerDelegate
         releaseConnection(for: identifier)
 
         if missingUUIDs.isEmpty {
-            central.stopScan()
+            central?.stopScan()
         }
 
         if pendingPeripherals.isEmpty && missingUUIDs.isEmpty {
@@ -2571,7 +2588,7 @@ private final class BluetoothLEBatteryReader: NSObject, CBCentralManagerDelegate
     private func complete(with results: [Result]) {
         guard state == .requesting else { return }
         cancelTimeout()
-        central.stopScan()
+        central?.stopScan()
         state = .idle
 
         for identifier in Array(readerConnections.keys) {

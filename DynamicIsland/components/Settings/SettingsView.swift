@@ -295,7 +295,8 @@ private enum SettingsSearchIndex {
         SettingsSearchEntry(tab: .liveActivities, title: "Enable microphone detection", keywords: ["microphone", "privacy"], highlightID: SettingsTab.liveActivities.highlightID(for: "Enable Microphone Detection")),
         SettingsSearchEntry(tab: .liveActivities, title: "Enable music live activity", keywords: ["music", "now playing"], highlightID: SettingsTab.liveActivities.highlightID(for: "Enable music live activity")),
         SettingsSearchEntry(tab: .liveActivities, title: "Enable reminder live activity", keywords: ["reminder", "live activity"], highlightID: SettingsTab.liveActivities.highlightID(for: "Enable reminder live activity")),
-        SettingsSearchEntry(tab: .calls, title: "Enable local call live activity", keywords: ["call", "phone", "facetime", "incoming", "answer", "lift", "hang up", "permission", "local"], highlightID: SettingsTab.calls.highlightID(for: "Enable local call live activity")),
+        SettingsSearchEntry(tab: .calls, title: "Enable local call live activity", keywords: ["call", "phone", "facetime", "incoming", "answer", "lift", "hang up", "mute", "permission", "local"], highlightID: SettingsTab.calls.highlightID(for: "Enable local call live activity")),
+        SettingsSearchEntry(tab: .calls, title: "Call Banner Display", keywords: ["call", "only spandix", "apple", "hide banner", "display mode"], highlightID: SettingsTab.calls.highlightID(for: "Call Banner Display")),
         SettingsSearchEntry(tab: .calls, title: "Call Notification Accessibility Permission", keywords: ["call", "permission", "accessibility", "local"], highlightID: SettingsTab.calls.highlightID(for: "Call Notification Permission")),
 
         // Battery (Charge)
@@ -741,9 +742,7 @@ struct SettingsView: View {
                 if #available(macOS 26.0, *) {
                     RoundedRectangle(cornerRadius: 18, style: .continuous)
                         .glassEffect(
-                            .clear
-                                .tint(Color.white.opacity(0.1))
-                                .interactive(),
+                            .regular.tint(Color.white.opacity(0.06)),
                             in: .rect(cornerRadius: 18)
                         )
                 } else {
@@ -878,7 +877,9 @@ struct SettingsView: View {
     }
 
     private var searchSuggestions: [SettingsSearchEntry] {
-        Array(searchEntries(matching: searchText).filter { $0.tab != .downloads }.prefix(8))
+        let trimmed = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return [] }
+        return Array(searchEntries(matching: trimmed).filter { $0.tab != .downloads }.prefix(8))
     }
 
     private func handleSearchSuggestionSelection(_ suggestion: SettingsSearchEntry) {
@@ -6432,6 +6433,7 @@ private struct NotchPreviewToggleButton: View {
 
 private struct CallSettings: View {
     @Default(.enableCallLiveActivity) private var enableCallLiveActivity
+    @Default(.callBannerDisplayMode) private var callBannerDisplayMode
     @ObservedObject private var callManager = CallMonitorManager.shared
 
     private func highlightID(_ title: String) -> String {
@@ -6445,10 +6447,24 @@ private struct CallSettings: View {
                     Text("Enable local call live activity")
                 }
                 .settingsHighlight(id: highlightID("Enable local call live activity"))
+
+                Picker("Call Banner Display", selection: $callBannerDisplayMode) {
+                    ForEach(CallBannerDisplayMode.allCases) { mode in
+                        Text(mode.title).tag(mode)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .disabled(!enableCallLiveActivity)
+                .settingsHighlight(id: highlightID("Call Banner Display"))
             } header: {
                 Text("Incoming & Active Calls")
             } footer: {
-                Text("Displays caller name, mobile number, Lift (Answer), and Hang Up buttons directly in the notch and Dynamic Island pill.")
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Incoming calls show Lift & Hang Up. Active calls switch to FaceTime Video, Mute, More Options (•••), Hang Up, and real-time talk time.")
+                    if callBannerDisplayMode == .spandixOnly {
+                        Text("Only SPANDIX automatically tucks away Apple's FaceTime/Phone call window via Accessibility when macOS permits. For incoming iPhone Notification Center banners that macOS locks on top, set Phone & FaceTime alerts to None in System Settings → Notifications.")
+                    }
+                }
             }
 
             Section {
@@ -6458,7 +6474,7 @@ private struct CallSettings: View {
                             .fontWeight(.medium)
                         Text(callManager.hasAccessibilityPermission
                             ? String(localized: "Accessibility permission granted for local FaceTime, Phone, and Notification Center banners.")
-                            : String(localized: "Required to read local call notifications and press Lift / Hang Up."))
+                            : String(localized: "Required to read local call notifications and control Lift / Mute / FaceTime / Hang Up."))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -6483,6 +6499,11 @@ private struct CallSettings: View {
                         Link("Open Privacy Settings", destination: url)
                             .buttonStyle(.bordered)
                     }
+
+                    if let notifURL = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension") {
+                        Link("Notifications Settings", destination: notifURL)
+                            .buttonStyle(.bordered)
+                    }
                 }
             } header: {
                 Text("Permission Request")
@@ -6496,8 +6517,14 @@ private struct CallSettings: View {
                         }
                         .buttonStyle(.borderedProminent)
                     } else {
-                        Button("Preview Call Banner (6s)") {
+                        Button("Preview Incoming Call") {
                             callManager.triggerTestPreview()
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(!enableCallLiveActivity)
+
+                        Button("Preview Active Call") {
+                            callManager.triggerActiveCallPreview()
                         }
                         .buttonStyle(.bordered)
                         .disabled(!enableCallLiveActivity)
@@ -6506,7 +6533,7 @@ private struct CallSettings: View {
             } header: {
                 Text("Live Preview")
             } footer: {
-                Text("Pre-checks the Lift and Hang Up call card inside your notch or pill using a temporary local sample.")
+                Text("Pre-checks incoming (Lift & Hang Up) and active (FaceTime, Mute, •••, Hang Up, real-time timer) call cards using temporary local samples.")
             }
 
             Section {
@@ -6517,7 +6544,7 @@ private struct CallSettings: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("100% Local Processing Only")
                             .fontWeight(.semibold)
-                        Text("Call names, phone numbers, and call state stay strictly in temporary RAM on your Mac. Nothing is logged, saved to disk, or sent over the network.")
+                        Text("Call names, phone numbers, Contacts enrichment, and talk timers stay strictly in temporary RAM on your Mac. Nothing is logged, saved to disk, or sent over the network.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }

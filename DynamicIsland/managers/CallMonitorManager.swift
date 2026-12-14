@@ -12,12 +12,17 @@
 import AppKit
 import ApplicationServices
 import Combine
+import Contacts
 import Defaults
 import Foundation
 
 enum CallActionKind: Equatable {
     case answer
     case hangUp
+    case mute
+    case video
+    case keypad
+    case more
 }
 
 struct CallInfo: Equatable {
@@ -28,8 +33,14 @@ struct CallInfo: Equatable {
     let sourceAppName: String
     let canAnswer: Bool
     let canHangUp: Bool
+    let canMute: Bool
+    let isMuted: Bool
+    let canSwitchToVideo: Bool
+    let canOpenKeypad: Bool
+    let canOpenMore: Bool
     let connectedAt: Date?
     let isPreview: Bool
+    let contactThumbnailData: Data?
 
     init(
         callerName: String,
@@ -39,8 +50,14 @@ struct CallInfo: Equatable {
         sourceAppName: String,
         canAnswer: Bool,
         canHangUp: Bool,
+        canMute: Bool = false,
+        isMuted: Bool = false,
+        canSwitchToVideo: Bool = false,
+        canOpenKeypad: Bool = false,
+        canOpenMore: Bool = false,
         connectedAt: Date? = nil,
-        isPreview: Bool = false
+        isPreview: Bool = false,
+        contactThumbnailData: Data? = nil
     ) {
         self.callerName = callerName
         self.phoneNumber = phoneNumber
@@ -49,8 +66,14 @@ struct CallInfo: Equatable {
         self.sourceAppName = sourceAppName
         self.canAnswer = canAnswer
         self.canHangUp = canHangUp
+        self.canMute = canMute
+        self.isMuted = isMuted
+        self.canSwitchToVideo = canSwitchToVideo
+        self.canOpenKeypad = canOpenKeypad
+        self.canOpenMore = canOpenMore
         self.connectedAt = connectedAt
         self.isPreview = isPreview
+        self.contactThumbnailData = contactThumbnailData
     }
 
     var formattedSubtitle: String {
@@ -59,12 +82,38 @@ struct CallInfo: Equatable {
         }
         return stateLabel
     }
+
+    func withContactEnrichment(
+        callerName: String? = nil,
+        phoneNumber: String? = nil,
+        thumbnailData: Data? = nil
+    ) -> CallInfo {
+        CallInfo(
+            callerName: callerName ?? self.callerName,
+            phoneNumber: phoneNumber ?? self.phoneNumber,
+            stateLabel: stateLabel,
+            isIncoming: isIncoming,
+            sourceAppName: sourceAppName,
+            canAnswer: canAnswer,
+            canHangUp: canHangUp,
+            canMute: canMute,
+            isMuted: isMuted,
+            canSwitchToVideo: canSwitchToVideo,
+            canOpenKeypad: canOpenKeypad,
+            canOpenMore: canOpenMore,
+            connectedAt: connectedAt,
+            isPreview: isPreview,
+            contactThumbnailData: thumbnailData ?? self.contactThumbnailData
+        )
+    }
 }
 
 enum CallMonitorParser {
     private static let ignoredBannerLabels: Set<String> = [
         "facetime",
+        "facetime notification",
         "phone",
+        "phone notification",
         "phone call",
         "continuity",
         "incoming call",
@@ -74,16 +123,32 @@ enum CallMonitorParser {
         "facetime video",
         "iphone cellular call",
         "from your iphone",
+        "from your iphone...",
+        "from your iphone…",
+        "from your ip...",
+        "from your ip…",
         "using your iphone",
+        "using your iphone...",
+        "using your iphone…",
+        "using your ip...",
+        "using your ip…",
         "calling",
         "calling...",
+        "calling…",
+        "dialing",
+        "dialing...",
+        "dialing…",
         "ringing",
         "connecting",
+        "connecting...",
+        "connecting…",
         "accept",
+        "accept options",
         "answer",
         "lift",
         "pick up",
         "decline",
+        "decline options",
         "end",
         "end call",
         "hang up",
@@ -92,9 +157,13 @@ enum CallMonitorParser {
         "audio",
         "video",
         "mute",
+        "unmute",
+        "muted",
+        "keypad",
+        "dialpad",
+        "more",
+        "options",
         "speaker",
-        "facetime notification",
-        "phone notification",
         "notification center",
         "notifications",
         "time sensitive",
@@ -102,6 +171,23 @@ enum CallMonitorParser {
         "today",
         "yesterday"
     ]
+
+    private static func isContinuityMetadataLabel(_ text: String) -> Bool {
+        let lower = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if ignoredBannerLabels.contains(lower) {
+            return true
+        }
+        return lower.hasPrefix("using your ip")
+            || lower.hasPrefix("from your ip")
+            || lower.hasPrefix("iphone cellular")
+            || lower.hasPrefix("incoming ")
+            || lower.hasPrefix("outgoing ")
+            || lower.hasPrefix("facetime audio")
+            || lower.hasPrefix("facetime video")
+            || lower.hasPrefix("calling")
+            || lower.hasPrefix("dialing")
+            || lower.hasPrefix("connecting")
+    }
 
     static func classifyButtonAction(
         title: String?,
@@ -115,6 +201,7 @@ enum CallMonitorParser {
 
         for text in candidates {
             let normalizedName = text.replacingOccurrences(of: "name: ", with: "name:")
+
             if text == "accept" || text == "answer" || text == "lift" || text == "pick up"
                 || text.contains("accept call") || text.contains("answer call")
                 || text.contains("accept audio") || text.contains("answer audio")
@@ -126,16 +213,49 @@ enum CallMonitorParser {
                 || normalizedName.contains("name:join") {
                 return .answer
             }
+
             if text == "decline" || text == "end" || text == "end call"
-                || text == "hang up" || text == "hangup" || text == "reject"
-                || text.contains("decline call") || text.contains("end call")
+                || text == "hang up" || text == "hangup" || text == "reject" || text == "leave"
+                || text.contains("decline call") || text.contains("end call") || text.contains("leave call")
                 || text.contains("send to voicemail") || text.contains("voicemail")
                 || text.contains("phone.down")
-                || text.hasPrefix("decline ") || text.hasPrefix("hang up ")
+                || text.hasPrefix("decline ") || text.hasPrefix("hang up ") || text.hasPrefix("end call")
                 || text.contains("declinepopup") || text.contains("hanguppopup")
                 || normalizedName.contains("name:decline") || normalizedName.contains("name:end")
-                || normalizedName.contains("name:hang") || normalizedName.contains("name:reject") {
+                || normalizedName.contains("name:hang") || normalizedName.contains("name:reject")
+                || normalizedName.contains("name:leave") {
                 return .hangUp
+            }
+
+            if text == "mute" || text == "unmute" || text == "muted"
+                || text.contains("mute call") || text.contains("mute audio") || text.contains("mute microphone")
+                || text.contains("mic.slash") || text.contains("mic.fill")
+                || normalizedName.contains("name:mute") || normalizedName.contains("name:unmute")
+                || text.contains("mutebutton") {
+                return .mute
+            }
+
+            if text == "video" || text == "facetime" || text == "camera"
+                || text.contains("switch to video") || text.contains("switch to facetime")
+                || text.contains("facetime video") || text.contains("start video")
+                || text.contains("video.fill") || text.contains("video.slash")
+                || normalizedName.contains("name:video") || normalizedName.contains("name:facetime")
+                || text.contains("videobutton") {
+                return .video
+            }
+
+            if text == "keypad" || text == "dialpad" || text == "dial pad"
+                || text.contains("show keypad") || text.contains("open keypad")
+                || text.contains("circle.grid") || text.contains("dtmf")
+                || normalizedName.contains("name:keypad") || text.contains("keypadbutton") {
+                return .keypad
+            }
+
+            if text == "more" || text == "more options" || text == "call options"
+                || text == "audio" || text == "audio routes"
+                || text.contains("ellipsis") || text.contains("morebutton")
+                || normalizedName.contains("name:more") || normalizedName.contains("name:options") {
+                return .more
             }
         }
         return nil
@@ -143,14 +263,25 @@ enum CallMonitorParser {
 
     static func containsExplicitIncomingCallSignal(in rawTexts: [String]) -> Bool {
         let lowered = rawTexts.joined(separator: " ").lowercased()
-        return lowered.contains("from your iphone")
-            || lowered.contains("using your iphone")
+        return lowered.contains("from your ip")
             || lowered.contains("iphone cellular call")
             || lowered.contains("incoming call")
             || lowered.contains("incoming audio call")
             || lowered.contains("incoming video call")
             || lowered.contains("facetime audio")
             || lowered.contains("facetime video")
+    }
+
+    static func containsActiveContinuitySignal(in rawTexts: [String]) -> Bool {
+        if parseElapsedDuration(from: rawTexts) != nil {
+            return true
+        }
+        let lowered = rawTexts.joined(separator: " ").lowercased()
+        return lowered.contains("using your ip")
+            || lowered.contains("calling")
+            || lowered.contains("dialing")
+            || lowered.contains("connecting")
+            || lowered.contains("on hold")
     }
 
     static func looksLikePhoneNumber(_ value: String) -> Bool {
@@ -203,13 +334,19 @@ enum CallMonitorParser {
         from rawTexts: [String],
         hasAnswerAction: Bool,
         hasHangUpAction: Bool,
+        canMute: Bool = false,
+        isMuted: Bool = false,
+        canSwitchToVideo: Bool = false,
+        canOpenKeypad: Bool = false,
+        canOpenMore: Bool = false,
         sourceAppName: String = "Phone",
         now: Date = Date()
     ) -> CallInfo? {
-        guard hasAnswerAction || hasHangUpAction else { return nil }
+        let hasActiveControl = canMute || canSwitchToVideo || canOpenKeypad || canOpenMore
+        guard hasAnswerAction || hasHangUpAction || hasActiveControl else { return nil }
 
-        // Expand VoiceOver summary strings like "Phone, Chintu 😍, From Your iPhone"
-        // when one segment is a known call banner label.
+        // Expand VoiceOver / Continuity summary strings like
+        // "Amma ❤️ or Amma❤️, Using Your iP..." or "Phone, Chintu 😍, From Your iPhone".
         var expandedTexts: [String] = []
         for raw in rawTexts {
             let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -219,7 +356,7 @@ enum CallMonitorParser {
                     .components(separatedBy: ", ")
                     .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
                     .filter { !$0.isEmpty }
-                if parts.count > 1 && parts.contains(where: { ignoredBannerLabels.contains($0.lowercased()) }) {
+                if parts.count > 1 && parts.contains(where: { isContinuityMetadataLabel($0) }) {
                     expandedTexts.append(contentsOf: parts)
                     continue
                 }
@@ -227,32 +364,39 @@ enum CallMonitorParser {
             expandedTexts.append(trimmed)
         }
 
-        let cleanedTexts = expandedTexts
-            .filter { !$0.isEmpty }
-
+        let cleanedTexts = expandedTexts.filter { !$0.isEmpty }
         let loweredJoined = cleanedTexts.joined(separator: " ").lowercased()
         let parsedDuration = parseElapsedDuration(from: cleanedTexts)
+        let activeSignal = containsActiveContinuitySignal(in: cleanedTexts) || hasActiveControl
+
         let looksLikeCall = loweredJoined.contains("call")
             || loweredJoined.contains("facetime")
             || loweredJoined.contains("iphone")
+            || loweredJoined.contains("using your ip")
+            || loweredJoined.contains("from your ip")
             || loweredJoined.contains("ringing")
             || loweredJoined.contains("cellular")
             || (hasHangUpAction && parsedDuration != nil)
             || hasAnswerAction
+            || (hasHangUpAction && hasActiveControl)
 
         guard looksLikeCall else { return nil }
 
         var phoneNumber: String?
         var callerName: String?
         var detectedState: String?
+        var hasDialingWord = false
 
         for text in cleanedTexts {
             let lower = text.lowercased()
 
             if lower.contains("incoming") || lower.contains("ringing") {
                 detectedState = String(localized: "Incoming Call")
-            } else if lower.contains("calling") || lower.contains("connecting") {
+            } else if lower.contains("calling") || lower.contains("dialing") || lower.contains("connecting") {
+                hasDialingWord = true
                 detectedState = String(localized: "Calling")
+            } else if lower.hasPrefix("using your ip") {
+                detectedState = String(localized: "Using iPhone")
             }
 
             if phoneNumber == nil, looksLikePhoneNumber(text) {
@@ -260,7 +404,7 @@ enum CallMonitorParser {
                 continue
             }
 
-            if !ignoredBannerLabels.contains(lower), callerName == nil {
+            if !isContinuityMetadataLabel(text), callerName == nil {
                 if text.range(of: "^\\d{1,2}:\\d{2}(:\\d{2})?$", options: .regularExpression) == nil {
                     callerName = text
                 }
@@ -275,8 +419,8 @@ enum CallMonitorParser {
             return nil
         }
 
-        let isIncoming = hasAnswerAction
-        let isWaitingDial = (detectedState == String(localized: "Calling")) && parsedDuration == nil
+        let isIncoming = hasAnswerAction && !activeSignal
+        let isWaitingDial = hasDialingWord && parsedDuration == nil && !hasActiveControl
         let connectedAt: Date? = (!isIncoming && !isWaitingDial)
             ? now.addingTimeInterval(-(parsedDuration ?? 0))
             : nil
@@ -290,43 +434,215 @@ enum CallMonitorParser {
             stateLabel: detectedState ?? fallbackState,
             isIncoming: isIncoming,
             sourceAppName: sourceAppName,
-            canAnswer: hasAnswerAction,
+            canAnswer: isIncoming && hasAnswerAction,
             canHangUp: hasHangUpAction,
+            canMute: !isIncoming && canMute,
+            isMuted: isMuted,
+            canSwitchToVideo: !isIncoming && canSwitchToVideo,
+            canOpenKeypad: !isIncoming && canOpenKeypad,
+            canOpenMore: !isIncoming && canOpenMore,
             connectedAt: connectedAt
         )
     }
 }
 
-/// Inspects local macOS call notifications / FaceTime / Phone UI strictly in volatile memory.
-/// Never writes call metadata, phone numbers, or history to disk and never transmits any
-/// call details off-device.
+/// Strictly on-device, in-memory resolver that enriches active calls with
+/// contact display name, formatted number, and thumbnail ONLY when the user has
+/// already authorized Contacts access. Never persists or transmits contact data.
+private final class LocalCallContactResolver {
+    struct Entry {
+        let fullName: String?
+        let phoneNumber: String?
+        let thumbnailData: Data?
+    }
+
+    private let store = CNContactStore()
+    private let lock = NSLock()
+    private var cache: [String: Entry?] = [:]
+    private var observer: NSObjectProtocol?
+
+    init() {
+        observer = NotificationCenter.default.addObserver(
+            forName: .CNContactStoreDidChange,
+            object: nil,
+            queue: nil
+        ) { [weak self] _ in
+            guard let self else { return }
+            self.lock.lock()
+            self.cache.removeAll()
+            self.lock.unlock()
+        }
+    }
+
+    deinit {
+        if let observer {
+            NotificationCenter.default.removeObserver(observer)
+        }
+    }
+
+    func enrich(_ info: CallInfo) -> CallInfo {
+        guard CNContactStore.authorizationStatus(for: .contacts) == .authorized else {
+            return info
+        }
+        guard !info.isPreview else { return info }
+        guard info.phoneNumber == nil || info.contactThumbnailData == nil || CallMonitorParser.looksLikePhoneNumber(info.callerName) else {
+            return info
+        }
+
+        let key = "\(info.callerName.lowercased())|\(info.phoneNumber ?? "")"
+        lock.lock()
+        let cachedHit = cache[key]
+        lock.unlock()
+        if let cached = cachedHit {
+            return apply(cached, to: info)
+        }
+
+        let resolved = lookup(name: info.callerName, phone: info.phoneNumber)
+        lock.lock()
+        if cache.count > 64 {
+            cache.removeAll()
+        }
+        cache[key] = resolved
+        lock.unlock()
+        return apply(resolved, to: info)
+    }
+
+    private func apply(_ entry: Entry?, to info: CallInfo) -> CallInfo {
+        guard let entry else { return info }
+        let updatedName: String? = CallMonitorParser.looksLikePhoneNumber(info.callerName) ? entry.fullName : nil
+        let updatedPhone: String? = (info.phoneNumber == nil) ? entry.phoneNumber : nil
+        return info.withContactEnrichment(
+            callerName: updatedName,
+            phoneNumber: updatedPhone,
+            thumbnailData: entry.thumbnailData
+        )
+    }
+
+    private func lookup(name: String, phone: String?) -> Entry? {
+        let keys: [CNKeyDescriptor] = [
+            CNContactGivenNameKey as CNKeyDescriptor,
+            CNContactFamilyNameKey as CNKeyDescriptor,
+            CNContactNicknameKey as CNKeyDescriptor,
+            CNContactOrganizationNameKey as CNKeyDescriptor,
+            CNContactPhoneNumbersKey as CNKeyDescriptor,
+            CNContactThumbnailImageDataKey as CNKeyDescriptor
+        ]
+
+        if let phone, !phone.isEmpty {
+            let predicate = CNContact.predicateForContacts(matching: CNPhoneNumber(stringValue: phone))
+            if let contacts = try? store.unifiedContacts(matching: predicate, keysToFetch: keys),
+               let first = contacts.first {
+                return entry(from: first)
+            }
+        }
+
+        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedName.isEmpty, !CallMonitorParser.looksLikePhoneNumber(trimmedName) else {
+            return nil
+        }
+
+        // Apple formats dual-name suggestions like "Amma ❤️ or Amma❤️"; split cleanly for lookup.
+        let searchCandidates = trimmedName
+            .components(separatedBy: " or ")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+
+        for candidate in searchCandidates {
+            let predicate = CNContact.predicateForContacts(matchingName: candidate)
+            if let contacts = try? store.unifiedContacts(matching: predicate, keysToFetch: keys),
+               let first = contacts.first {
+                return entry(from: first)
+            }
+        }
+        return nil
+    }
+
+    private func entry(from contact: CNContact) -> Entry {
+        let full = [contact.givenName, contact.familyName]
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
+        let displayName = !full.isEmpty
+            ? full
+            : (!contact.nickname.isEmpty ? contact.nickname : contact.organizationName)
+        let primaryPhone = contact.phoneNumbers.first?.value.stringValue
+        return Entry(
+            fullName: displayName.isEmpty ? nil : displayName,
+            phoneNumber: primaryPhone,
+            thumbnailData: contact.thumbnailImageData
+        )
+    }
+}
+
+/// Inspects local macOS call notifications / FaceTime / Phone UI strictly in volatile memory
+/// off the main thread. Never writes call metadata, phone numbers, or history to disk and
+/// never transmits any call details off-device.
 @MainActor
 final class CallMonitorManager: ObservableObject {
     static let shared = CallMonitorManager()
 
     @Published private(set) var activeCall: CallInfo?
     @Published private(set) var hasAccessibilityPermission: Bool = AXIsProcessTrusted()
+    @Published private(set) var didHideAppleCallBanner: Bool = false
 
-    private struct AXActionTarget {
+    private struct AXActionTarget: @unchecked Sendable {
         let element: AXUIElement
         let action: CFString
     }
 
+    private struct InspectedCall: @unchecked Sendable {
+        let info: CallInfo
+        let answerTarget: AXActionTarget?
+        let hangUpTarget: AXActionTarget?
+        let fallbackHangUpTargets: [AXActionTarget]
+        let muteTarget: AXActionTarget?
+        let videoTarget: AXActionTarget?
+        let keypadTarget: AXActionTarget?
+        let moreTarget: AXActionTarget?
+        let windowElement: AXUIElement?
+        let ownerPID: pid_t
+        let ownerBundleID: String
+    }
+
+    private struct ParkedWindowState {
+        let window: AXUIElement
+        let pid: pid_t
+        let originalPosition: CGPoint?
+        let wasAppHidden: Bool
+    }
+
+    // All AXUIElement queries & actions run exclusively on `axQueue` so the main UI thread never blocks.
+    private let axQueue = DispatchQueue(label: "com.balavardhanthota.spandix.callmonitor.ax", qos: .userInitiated)
+    private let contactResolver = LocalCallContactResolver()
+
     private var answerTarget: AXActionTarget?
     private var hangUpTarget: AXActionTarget?
+    private var fallbackHangUpTargets: [AXActionTarget] = []
+    private var muteTarget: AXActionTarget?
+    private var videoTarget: AXActionTarget?
+    private var keypadTarget: AXActionTarget?
+    private var moreTarget: AXActionTarget?
+
+    private var parkedWindow: ParkedWindowState?
+    private var isRefreshInFlight = false
+    private var suppressedReappearUntil: Date = .distantPast
+
     private var pollTimer: Timer?
     private var previewDismissTask: Task<Void, Never>?
     private var enabledObserver: AnyCancellable?
+    private var bannerModeObserver: AnyCancellable?
     private var accessibilityObserver: AnyCancellable?
     private var activeCallStartedAt: Date?
     private var lastCallerIdentity: (name: String, phone: String?)?
 
-    private static let activePollInterval: TimeInterval = 0.6
+    private static let activePollInterval: TimeInterval = 0.65
     private static let idlePollInterval: TimeInterval = 2.0
-    private static let axTimeout: Float = 0.35
+    private static let axTimeout: Float = 0.3
     private var currentPollInterval: TimeInterval = idlePollInterval
 
     private init() {
+        guard !AppRuntimeEnvironment.isRunningTests else { return }
+
         enabledObserver = Defaults.publisher(.enableCallLiveActivity, options: [.initial])
             .receive(on: DispatchQueue.main)
             .sink { [weak self] change in
@@ -334,6 +650,18 @@ final class CallMonitorManager: ObservableObject {
                     self?.startMonitoring()
                 } else {
                     self?.stopMonitoring()
+                }
+            }
+
+        bannerModeObserver = Defaults.publisher(.callBannerDisplayMode, options: [])
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] change in
+                guard let self else { return }
+                if change.newValue == .appleAndSpandix {
+                    self.restoreParkedWindowIfNeeded()
+                }
+                if Defaults[.enableCallLiveActivity] {
+                    self.refreshCallState()
                 }
             }
 
@@ -393,13 +721,13 @@ final class CallMonitorManager: ObservableObject {
         pollTimer = nil
         previewDismissTask?.cancel()
         previewDismissTask = nil
+        restoreParkedWindowIfNeeded()
         clearInMemoryCallState()
     }
 
     func triggerTestPreview() {
         previewDismissTask?.cancel()
-        answerTarget = nil
-        hangUpTarget = nil
+        clearActionTargets()
         activeCallStartedAt = nil
         activeCall = CallInfo(
             callerName: String(localized: "Preview Caller"),
@@ -419,6 +747,34 @@ final class CallMonitorManager: ObservableObject {
         }
     }
 
+    func triggerActiveCallPreview() {
+        previewDismissTask?.cancel()
+        clearActionTargets()
+        let connectedTime = Date()
+        activeCallStartedAt = connectedTime
+        activeCall = CallInfo(
+            callerName: String(localized: "Preview Caller"),
+            phoneNumber: "+1 (555) 014-8920",
+            stateLabel: String(localized: "Using iPhone (Preview)"),
+            isIncoming: false,
+            sourceAppName: "Phone",
+            canAnswer: false,
+            canHangUp: true,
+            canMute: true,
+            isMuted: false,
+            canSwitchToVideo: true,
+            canOpenKeypad: true,
+            canOpenMore: true,
+            connectedAt: connectedTime,
+            isPreview: true
+        )
+        previewDismissTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(12))
+            guard !Task.isCancelled else { return }
+            self?.dismissPreview()
+        }
+    }
+
     func dismissPreview() {
         previewDismissTask?.cancel()
         previewDismissTask = nil
@@ -429,33 +785,95 @@ final class CallMonitorManager: ObservableObject {
 
     func answerCall() {
         if activeCall?.isPreview == true {
-            previewDismissTask?.cancel()
-            let connectedTime = Date()
-            activeCallStartedAt = connectedTime
-            activeCall = CallInfo(
-                callerName: String(localized: "Preview Caller"),
-                phoneNumber: "+1 (555) 014-8920",
-                stateLabel: String(localized: "On Call (Preview)"),
-                isIncoming: false,
-                sourceAppName: "Phone",
-                canAnswer: false,
-                canHangUp: true,
-                connectedAt: connectedTime,
-                isPreview: true
-            )
-            previewDismissTask = Task { @MainActor [weak self] in
-                try? await Task.sleep(for: .seconds(12))
-                guard !Task.isCancelled else { return }
-                self?.dismissPreview()
-            }
+            triggerActiveCallPreview()
             return
         }
 
         guard let target = answerTarget else { return }
-        _ = AXUIElementPerformAction(target.element, target.action)
         activeCallStartedAt = Date()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
-            self?.refreshCallState()
+        axQueue.async { [weak self] in
+            _ = AXUIElementPerformAction(target.element, target.action)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) {
+                self?.refreshCallState()
+            }
+        }
+    }
+
+    func toggleMute() {
+        if let current = activeCall, current.isPreview {
+            activeCall = CallInfo(
+                callerName: current.callerName,
+                phoneNumber: current.phoneNumber,
+                stateLabel: current.stateLabel,
+                isIncoming: current.isIncoming,
+                sourceAppName: current.sourceAppName,
+                canAnswer: current.canAnswer,
+                canHangUp: current.canHangUp,
+                canMute: current.canMute,
+                isMuted: !current.isMuted,
+                canSwitchToVideo: current.canSwitchToVideo,
+                canOpenKeypad: current.canOpenKeypad,
+                canOpenMore: current.canOpenMore,
+                connectedAt: current.connectedAt,
+                isPreview: true,
+                contactThumbnailData: current.contactThumbnailData
+            )
+            return
+        }
+
+        guard let target = muteTarget else { return }
+        if let current = activeCall {
+            activeCall = CallInfo(
+                callerName: current.callerName,
+                phoneNumber: current.phoneNumber,
+                stateLabel: current.stateLabel,
+                isIncoming: current.isIncoming,
+                sourceAppName: current.sourceAppName,
+                canAnswer: current.canAnswer,
+                canHangUp: current.canHangUp,
+                canMute: current.canMute,
+                isMuted: !current.isMuted,
+                canSwitchToVideo: current.canSwitchToVideo,
+                canOpenKeypad: current.canOpenKeypad,
+                canOpenMore: current.canOpenMore,
+                connectedAt: current.connectedAt,
+                isPreview: false,
+                contactThumbnailData: current.contactThumbnailData
+            )
+        }
+        axQueue.async { [weak self] in
+            _ = AXUIElementPerformAction(target.element, target.action)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                self?.refreshCallState()
+            }
+        }
+    }
+
+    func toggleFaceTimeVideo() {
+        if activeCall?.isPreview == true { return }
+        guard let target = videoTarget else { return }
+        axQueue.async { [weak self] in
+            _ = AXUIElementPerformAction(target.element, target.action)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                self?.refreshCallState()
+            }
+        }
+    }
+
+    func openKeypad() {
+        if activeCall?.isPreview == true { return }
+        guard let target = keypadTarget else { return }
+        restoreParkedWindowIfNeeded()
+        axQueue.async {
+            _ = AXUIElementPerformAction(target.element, target.action)
+        }
+    }
+
+    func openMoreOptions() {
+        if activeCall?.isPreview == true { return }
+        guard let target = moreTarget else { return }
+        axQueue.async {
+            _ = AXUIElementPerformAction(target.element, target.action)
         }
     }
 
@@ -465,19 +883,49 @@ final class CallMonitorManager: ObservableObject {
             return
         }
 
-        guard let target = hangUpTarget else {
-            clearInMemoryCallState()
-            return
-        }
-        _ = AXUIElementPerformAction(target.element, target.action)
+        let primary = hangUpTarget
+        let fallbacks = fallbackHangUpTargets
+        suppressedReappearUntil = Date().addingTimeInterval(2.5)
+        restoreParkedWindowIfNeeded()
         clearInMemoryCallState()
+
+        axQueue.async { [weak self] in
+            var performed = false
+            if let primary {
+                if AXUIElementPerformAction(primary.element, primary.action) == .success {
+                    performed = true
+                }
+            }
+            if !performed {
+                for fallback in fallbacks {
+                    if AXUIElementPerformAction(fallback.element, fallback.action) == .success {
+                        break
+                    }
+                }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                self?.refreshCallState()
+            }
+        }
+    }
+
+    private func clearActionTargets() {
+        answerTarget = nil
+        hangUpTarget = nil
+        fallbackHangUpTargets = []
+        muteTarget = nil
+        videoTarget = nil
+        keypadTarget = nil
+        moreTarget = nil
     }
 
     private func clearInMemoryCallState() {
-        answerTarget = nil
-        hangUpTarget = nil
+        clearActionTargets()
         activeCallStartedAt = nil
         lastCallerIdentity = nil
+        if didHideAppleCallBanner {
+            didHideAppleCallBanner = false
+        }
         if activeCall != nil {
             activeCall = nil
         }
@@ -495,11 +943,74 @@ final class CallMonitorManager: ObservableObject {
         }
 
         guard Defaults[.enableCallLiveActivity], trusted else {
+            restoreParkedWindowIfNeeded()
             clearInMemoryCallState()
             return
         }
 
-        let targetApps: [(bundleID: String, label: String, includeMenuBar: Bool)] = [
+        if Date() < suppressedReappearUntil {
+            return
+        }
+
+        guard !isRefreshInFlight else { return }
+        isRefreshInFlight = true
+
+        let hadActiveCall = activeCall != nil
+        let targetAppSnapshots = buildTargetAppSnapshots()
+        let bannerMode = Defaults[.callBannerDisplayMode]
+        let offscreenPoint = offscreenParkPoint()
+
+        axQueue.async { [weak self] in
+            guard let self else { return }
+            let detected = self.scanForActiveCall(
+                targetApps: targetAppSnapshots,
+                hadActiveCall: hadActiveCall
+            )
+            let enrichedDetected = detected.map { call in
+                InspectedCall(
+                    info: self.contactResolver.enrich(call.info),
+                    answerTarget: call.answerTarget,
+                    hangUpTarget: call.hangUpTarget,
+                    fallbackHangUpTargets: call.fallbackHangUpTargets,
+                    muteTarget: call.muteTarget,
+                    videoTarget: call.videoTarget,
+                    keypadTarget: call.keypadTarget,
+                    moreTarget: call.moreTarget,
+                    windowElement: call.windowElement,
+                    ownerPID: call.ownerPID,
+                    ownerBundleID: call.ownerBundleID
+                )
+            }
+
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.isRefreshInFlight = false
+                if let detectedCall = enrichedDetected, Date() >= self.suppressedReappearUntil {
+                    self.applyDetectedCall(
+                        detectedCall,
+                        bannerMode: bannerMode,
+                        offscreenPoint: offscreenPoint
+                    )
+                } else {
+                    self.restoreParkedWindowIfNeeded()
+                    self.clearInMemoryCallState()
+                    if self.currentPollInterval != Self.idlePollInterval {
+                        self.schedulePollTimer(interval: Self.idlePollInterval)
+                    }
+                }
+            }
+        }
+    }
+
+    private struct TargetAppSnapshot: @unchecked Sendable {
+        let pid: pid_t
+        let bundleID: String
+        let label: String
+        let includeMenuBar: Bool
+    }
+
+    private func buildTargetAppSnapshots() -> (targets: [TargetAppSnapshot], hasPhoneOrFaceTimeRunning: Bool) {
+        let definitions: [(bundleID: String, label: String, includeMenuBar: Bool)] = [
             ("com.apple.notificationcenterui", "Phone", false),
             ("com.apple.UserNotificationCenter", "Phone", false),
             ("com.apple.FaceTime.FaceTimeNotificationExtension", "Phone", false),
@@ -510,58 +1021,41 @@ final class CallMonitorManager: ObservableObject {
             ("com.apple.controlcenter", "Phone", true)
         ]
 
-        let onScreenCandidates = discoverOnScreenCallWindowProcesses(excluding: [])
-        let hasActivePhoneOrFaceTimeApp = !NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.FaceTime").isEmpty
-            || !NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Phone").isEmpty
-            || !NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.mobilephone").isEmpty
-            || !NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.InCallService").isEmpty
+        var snapshots: [TargetAppSnapshot] = []
+        var hasPhoneOrFaceTimeRunning = false
 
-        guard activeCall != nil || hasActivePhoneOrFaceTimeApp || !onScreenCandidates.isEmpty else {
-            clearInMemoryCallState()
-            if currentPollInterval != Self.idlePollInterval {
-                schedulePollTimer(interval: Self.idlePollInterval)
-            }
-            return
-        }
-
-        var inspectedPIDs: Set<pid_t> = []
-
-        for target in targetApps {
-            for app in NSRunningApplication.runningApplications(withBundleIdentifier: target.bundleID) {
-                inspectedPIDs.insert(app.processIdentifier)
-                if let detected = inspectProcess(
+        for def in definitions {
+            let apps = NSRunningApplication.runningApplications(withBundleIdentifier: def.bundleID)
+            for app in apps {
+                snapshots.append(TargetAppSnapshot(
                     pid: app.processIdentifier,
-                    sourceAppName: target.label,
-                    includeMenuBar: target.includeMenuBar
-                ) {
-                    applyDetectedCall(detected)
-                    return
+                    bundleID: def.bundleID,
+                    label: def.label,
+                    includeMenuBar: def.includeMenuBar
+                ))
+                if def.bundleID == "com.apple.FaceTime"
+                    || def.bundleID == "com.apple.Phone"
+                    || def.bundleID == "com.apple.mobilephone"
+                    || def.bundleID == "com.apple.InCallService" {
+                    hasPhoneOrFaceTimeRunning = true
                 }
             }
         }
-
-        // Also inspect any on-screen Notification Center / Phone / FaceTime helper PID
-        // reported locally by CoreGraphics window metadata.
-        for candidate in onScreenCandidates where !inspectedPIDs.contains(candidate.pid) {
-            if let detected = inspectProcess(
-                pid: candidate.pid,
-                sourceAppName: candidate.label,
-                includeMenuBar: false
-            ) {
-                applyDetectedCall(detected)
-                return
-            }
-        }
-
-        clearInMemoryCallState()
-        if currentPollInterval != Self.idlePollInterval {
-            schedulePollTimer(interval: Self.idlePollInterval)
-        }
+        return (snapshots, hasPhoneOrFaceTimeRunning)
     }
 
-    private func applyDetectedCall(_ detected: InspectedCall) {
+    private func applyDetectedCall(
+        _ detected: InspectedCall,
+        bannerMode: CallBannerDisplayMode,
+        offscreenPoint: CGPoint
+    ) {
         answerTarget = detected.answerTarget
         hangUpTarget = detected.hangUpTarget
+        fallbackHangUpTargets = detected.fallbackHangUpTargets
+        muteTarget = detected.muteTarget
+        videoTarget = detected.videoTarget
+        keypadTarget = detected.keypadTarget
+        moreTarget = detected.moreTarget
 
         let info = stabilizedCallInfo(from: detected.info)
         if activeCall != info {
@@ -570,15 +1064,148 @@ final class CallMonitorManager: ObservableObject {
         if currentPollInterval != Self.activePollInterval {
             schedulePollTimer(interval: Self.activePollInterval)
         }
+
+        if bannerMode == .spandixOnly {
+            hideAppleBannerIfPermitted(for: detected, offscreenPoint: offscreenPoint)
+        } else {
+            restoreParkedWindowIfNeeded()
+        }
     }
 
-    private func discoverOnScreenCallWindowProcesses(excluding existingPIDs: Set<pid_t>) -> [(pid: pid_t, label: String)] {
+    private func offscreenParkPoint() -> CGPoint {
+        let maxX = NSScreen.screens.map { $0.frame.maxX }.max() ?? 3000
+        return CGPoint(x: maxX + 120, y: 40)
+    }
+
+    private func hideAppleBannerIfPermitted(for detected: InspectedCall, offscreenPoint: CGPoint) {
+        guard let window = detected.windowElement else {
+            didHideAppleCallBanner = false
+            return
+        }
+
+        if let currentParked = parkedWindow, CFEqual(currentParked.window, window) {
+            didHideAppleCallBanner = currentParked.originalPosition != nil || currentParked.wasAppHidden
+            return
+        }
+
+        restoreParkedWindowIfNeeded()
+
+        let ownerBundle = detected.ownerBundleID
+        let ownerPID = detected.ownerPID
+        axQueue.async { [weak self] in
+            guard let self else { return }
+            var isSettable: DarwinBoolean = false
+            let canSetPosition = AXUIElementIsAttributeSettable(window, kAXPositionAttribute as CFString, &isSettable) == .success
+                && isSettable.boolValue
+
+            var originalPoint: CGPoint?
+            var hiddenByApp = false
+
+            if canSetPosition {
+                var posValue: CFTypeRef?
+                if AXUIElementCopyAttributeValue(window, kAXPositionAttribute as CFString, &posValue) == .success,
+                   let rawVal = posValue,
+                   CFGetTypeID(rawVal) == AXValueGetTypeID() {
+                    let axVal = unsafeBitCast(rawVal, to: AXValue.self)
+                    var currentPoint = CGPoint.zero
+                    if AXValueGetValue(axVal, .cgPoint, &currentPoint) {
+                        originalPoint = currentPoint
+                    }
+                }
+                var target = offscreenPoint
+                if let newPosValue = AXValueCreate(.cgPoint, &target) {
+                    _ = AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, newPosValue)
+                }
+            } else if ownerBundle == "com.apple.mobilephone" || ownerBundle == "com.apple.FaceTime" {
+                hiddenByApp = true
+                DispatchQueue.main.async {
+                    _ = NSRunningApplication(processIdentifier: ownerPID)?.hide()
+                }
+            }
+
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                if originalPoint != nil || hiddenByApp {
+                    self.parkedWindow = ParkedWindowState(
+                        window: window,
+                        pid: ownerPID,
+                        originalPosition: originalPoint,
+                        wasAppHidden: hiddenByApp
+                    )
+                    self.didHideAppleCallBanner = true
+                } else {
+                    self.didHideAppleCallBanner = false
+                }
+            }
+        }
+    }
+
+    private func restoreParkedWindowIfNeeded() {
+        guard let parked = parkedWindow else {
+            didHideAppleCallBanner = false
+            return
+        }
+        parkedWindow = nil
+        didHideAppleCallBanner = false
+
+        if parked.wasAppHidden {
+            _ = NSRunningApplication(processIdentifier: parked.pid)?.unhide()
+        }
+
+        if let original = parked.originalPosition {
+            axQueue.async {
+                var point = original
+                if let posValue = AXValueCreate(.cgPoint, &point) {
+                    _ = AXUIElementSetAttributeValue(parked.window, kAXPositionAttribute as CFString, posValue)
+                }
+            }
+        }
+    }
+
+    nonisolated private func scanForActiveCall(
+        targetApps: (targets: [TargetAppSnapshot], hasPhoneOrFaceTimeRunning: Bool),
+        hadActiveCall: Bool
+    ) -> InspectedCall? {
+        let onScreenCandidates = discoverOnScreenCallWindowProcesses()
+        guard hadActiveCall || targetApps.hasPhoneOrFaceTimeRunning || !onScreenCandidates.isEmpty else {
+            return nil
+        }
+
+        var inspectedPIDs: Set<pid_t> = []
+
+        for target in targetApps.targets {
+            inspectedPIDs.insert(target.pid)
+            if let detected = inspectProcess(
+                pid: target.pid,
+                bundleID: target.bundleID,
+                sourceAppName: target.label,
+                includeMenuBar: target.includeMenuBar
+            ) {
+                return detected
+            }
+        }
+
+        for candidate in onScreenCandidates where !inspectedPIDs.contains(candidate.pid) {
+            if let detected = inspectProcess(
+                pid: candidate.pid,
+                bundleID: candidate.bundleID,
+                sourceAppName: candidate.label,
+                includeMenuBar: false
+            ) {
+                return detected
+            }
+        }
+
+        return nil
+    }
+
+    nonisolated private func discoverOnScreenCallWindowProcesses() -> [(pid: pid_t, bundleID: String, label: String)] {
         guard let windowList = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else {
             return []
         }
 
-        var seen = existingPIDs
-        var matches: [(pid: pid_t, label: String)] = []
+        var matches: [(pid: pid_t, bundleID: String, label: String)] = []
+        var seen: Set<pid_t> = []
 
         for info in windowList {
             guard let pidNumber = info[kCGWindowOwnerPID as String] as? NSNumber else { continue }
@@ -600,7 +1227,8 @@ final class CallMonitorManager: ObservableObject {
 
             if let label {
                 seen.insert(pid)
-                matches.append((pid: pid, label: label))
+                let bid = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier ?? ownerName
+                matches.append((pid: pid, bundleID: bid, label: label))
             }
         }
         return matches
@@ -626,7 +1254,7 @@ final class CallMonitorManager: ObservableObject {
 
         if let parsedConnectedAt = detected.connectedAt {
             if let existing = activeCallStartedAt {
-                // Only re-anchor if OS elapsed time differs materially (> 2.5s), otherwise avoid jitter.
+                // Only re-anchor if OS elapsed time differs materially (> 2.5s), otherwise avoid timer jitter.
                 if abs(existing.timeIntervalSince(parsedConnectedAt)) > 2.5 {
                     activeCallStartedAt = parsedConnectedAt
                 }
@@ -643,50 +1271,66 @@ final class CallMonitorManager: ObservableObject {
             sourceAppName: detected.sourceAppName,
             canAnswer: detected.canAnswer,
             canHangUp: detected.canHangUp,
+            canMute: detected.canMute,
+            isMuted: detected.isMuted,
+            canSwitchToVideo: detected.canSwitchToVideo,
+            canOpenKeypad: detected.canOpenKeypad,
+            canOpenMore: detected.canOpenMore,
             connectedAt: activeCallStartedAt,
-            isPreview: detected.isPreview
+            isPreview: detected.isPreview,
+            contactThumbnailData: detected.contactThumbnailData
         )
     }
 
-    private struct InspectedCall {
-        let info: CallInfo
-        let answerTarget: AXActionTarget?
-        let hangUpTarget: AXActionTarget?
-    }
-
-    private func inspectProcess(
+    nonisolated private func inspectProcess(
         pid: pid_t,
+        bundleID: String,
         sourceAppName: String,
         includeMenuBar: Bool
     ) -> InspectedCall? {
         let appElement = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(appElement, Self.axTimeout)
 
-        var roots: [AXUIElement] = copyAXAttribute(kAXWindowsAttribute as CFString, from: appElement) ?? []
+        let windows: [AXUIElement] = copyAXAttribute(kAXWindowsAttribute as CFString, from: appElement) ?? []
+        var roots: [(element: AXUIElement, window: AXUIElement?)] = windows.map { ($0, $0) }
         if let appChildren: [AXUIElement] = copyAXAttribute(kAXChildrenAttribute as CFString, from: appElement) {
-            roots.append(contentsOf: appChildren)
+            for child in appChildren {
+                roots.append((child, windows.first))
+            }
         }
         if includeMenuBar, let menuBar: AXUIElement = copyAXAttribute(kAXMenuBarAttribute as CFString, from: appElement) {
-            roots.append(menuBar)
+            roots.append((menuBar, nil))
         }
 
-        for root in roots {
-            // Isolate Notification Center banners/alerts so unrelated notifications never
-            // pollute caller metadata or exhaust a tiny global node budget.
-            let bannerContainers = findBannerContainers(under: root, maxNodes: 1600)
+        for rootEntry in roots {
+            let bannerContainers = findBannerContainers(under: rootEntry.element, maxNodes: 1600)
             for container in bannerContainers {
-                if let inspected = evaluateContainerTree(container, sourceAppName: sourceAppName, maxNodes: 800) {
+                if let inspected = evaluateContainerTree(
+                    container,
+                    windowElement: rootEntry.window,
+                    ownerPID: pid,
+                    ownerBundleID: bundleID,
+                    sourceAppName: sourceAppName,
+                    maxNodes: 800
+                ) {
                     return inspected
                 }
             }
-            if let inspected = evaluateContainerTree(root, sourceAppName: sourceAppName, maxNodes: 1500) {
+            if let inspected = evaluateContainerTree(
+                rootEntry.element,
+                windowElement: rootEntry.window,
+                ownerPID: pid,
+                ownerBundleID: bundleID,
+                sourceAppName: sourceAppName,
+                maxNodes: 1500
+            ) {
                 return inspected
             }
         }
         return nil
     }
 
-    private func findBannerContainers(under root: AXUIElement, maxNodes: Int) -> [AXUIElement] {
+    nonisolated private func findBannerContainers(under root: AXUIElement, maxNodes: Int) -> [AXUIElement] {
         var queue: [AXUIElement] = [root]
         var cursor = 0
         var banners: [AXUIElement] = []
@@ -716,8 +1360,11 @@ final class CallMonitorManager: ObservableObject {
         return banners
     }
 
-    private func evaluateContainerTree(
+    nonisolated private func evaluateContainerTree(
         _ root: AXUIElement,
+        windowElement: AXUIElement?,
+        ownerPID: pid_t,
+        ownerBundleID: String,
         sourceAppName: String,
         maxNodes: Int
     ) -> InspectedCall? {
@@ -728,6 +1375,12 @@ final class CallMonitorManager: ObservableObject {
         var fallbackContainerTexts: [String] = []
         var answerTarget: AXActionTarget?
         var hangUpTarget: AXActionTarget?
+        var fallbackHangUpTargets: [AXActionTarget] = []
+        var muteTarget: AXActionTarget?
+        var isMuted = false
+        var videoTarget: AXActionTarget?
+        var keypadTarget: AXActionTarget?
+        var moreTarget: AXActionTarget?
         var unmatchedActionButtons: [(element: AXUIElement, role: String, action: CFString)] = []
 
         while cursor < queue.count && cursor < maxNodes {
@@ -748,6 +1401,7 @@ final class CallMonitorManager: ObservableObject {
                 || role == (kAXMenuItemRole as String)
                 || role == (kAXMenuButtonRole as String)
                 || role == (kAXPopUpButtonRole as String)
+                || role == (kAXCheckBoxRole as String)
 
             if isInteractiveRole {
                 let childLabels = childImageOrTextLabels(from: children)
@@ -766,8 +1420,34 @@ final class CallMonitorManager: ObservableObject {
                         answerTarget = AXActionTarget(element: element, action: kAXPressAction as CFString)
                     }
                 case .hangUp:
+                    let target = AXActionTarget(element: element, action: kAXPressAction as CFString)
                     if hangUpTarget == nil {
-                        hangUpTarget = AXActionTarget(element: element, action: kAXPressAction as CFString)
+                        hangUpTarget = target
+                    } else {
+                        fallbackHangUpTargets.append(target)
+                    }
+                case .mute:
+                    if muteTarget == nil {
+                        muteTarget = AXActionTarget(element: element, action: kAXPressAction as CFString)
+                    }
+                    let numVal: NSNumber? = copyAXAttribute(kAXValueAttribute as CFString, from: element)
+                    let mutedText = ([title, desc, help] + childLabels)
+                        .compactMap { $0?.lowercased() }
+                        .joined(separator: " ")
+                    if numVal?.intValue == 1 || mutedText.contains("unmute") || mutedText.contains("muted") {
+                        isMuted = true
+                    }
+                case .video:
+                    if videoTarget == nil {
+                        videoTarget = AXActionTarget(element: element, action: kAXPressAction as CFString)
+                    }
+                case .keypad:
+                    if keypadTarget == nil {
+                        keypadTarget = AXActionTarget(element: element, action: kAXPressAction as CFString)
+                    }
+                case .more:
+                    if moreTarget == nil {
+                        moreTarget = AXActionTarget(element: element, action: kAXPressAction as CFString)
                     }
                 case nil:
                     if let actionNames = copyActionNames(from: element),
@@ -810,10 +1490,13 @@ final class CallMonitorManager: ObservableObject {
                                 answerTarget = AXActionTarget(element: element, action: actionName as CFString)
                             }
                         case .hangUp:
+                            let target = AXActionTarget(element: element, action: actionName as CFString)
                             if hangUpTarget == nil {
-                                hangUpTarget = AXActionTarget(element: element, action: actionName as CFString)
+                                hangUpTarget = target
+                            } else {
+                                fallbackHangUpTargets.append(target)
                             }
-                        case nil:
+                        case .mute, .video, .keypad, .more, nil:
                             break
                         }
                     }
@@ -826,10 +1509,30 @@ final class CallMonitorManager: ObservableObject {
         }
 
         let orderedTexts = leafTexts.isEmpty ? fallbackContainerTexts : (leafTexts + fallbackContainerTexts)
+        let hasActiveSignals = CallMonitorParser.containsActiveContinuitySignal(in: orderedTexts)
+            || muteTarget != nil
+            || videoTarget != nil
+            || keypadTarget != nil
+            || moreTarget != nil
 
-        // Fallback for Notification Center Continuity call banners with unlabeled
-        // icon-only buttons (green phone pill + red split decline pill):
-        if CallMonitorParser.containsExplicitIncomingCallSignal(in: orderedTexts) {
+        // Active / Outgoing Continuity call fallback ("Using Your iPhone..."):
+        // Layout on macOS is [Video] [Mute] [Keypad] [More ...] [End Call (rightmost)].
+        if hasActiveSignals {
+            answerTarget = nil
+            if hangUpTarget == nil, let rightmost = unmatchedActionButtons.last {
+                hangUpTarget = AXActionTarget(element: rightmost.element, action: rightmost.action)
+                fallbackHangUpTargets.append(contentsOf: unmatchedActionButtons.reversed().dropFirst().prefix(1).map {
+                    AXActionTarget(element: $0.element, action: $0.action)
+                })
+            }
+            if videoTarget == nil, muteTarget == nil, keypadTarget == nil, moreTarget == nil, unmatchedActionButtons.count >= 5 {
+                videoTarget = AXActionTarget(element: unmatchedActionButtons[0].element, action: unmatchedActionButtons[0].action)
+                muteTarget = AXActionTarget(element: unmatchedActionButtons[1].element, action: unmatchedActionButtons[1].action)
+                keypadTarget = AXActionTarget(element: unmatchedActionButtons[2].element, action: unmatchedActionButtons[2].action)
+                moreTarget = AXActionTarget(element: unmatchedActionButtons[3].element, action: unmatchedActionButtons[3].action)
+            }
+        } else if CallMonitorParser.containsExplicitIncomingCallSignal(in: orderedTexts) {
+            // Incoming ringing Continuity banner fallback (green phone + red split decline pill):
             if answerTarget == nil, hangUpTarget == nil, unmatchedActionButtons.count >= 2 {
                 if let menuButton = unmatchedActionButtons.first(where: { $0.role == (kAXMenuButtonRole as String) || $0.role == (kAXPopUpButtonRole as String) }),
                    let acceptButton = unmatchedActionButtons.first(where: { !CFEqual($0.element, menuButton.element) }) {
@@ -854,15 +1557,32 @@ final class CallMonitorManager: ObservableObject {
             from: orderedTexts,
             hasAnswerAction: answerTarget != nil,
             hasHangUpAction: hangUpTarget != nil,
+            canMute: muteTarget != nil,
+            isMuted: isMuted,
+            canSwitchToVideo: videoTarget != nil,
+            canOpenKeypad: keypadTarget != nil,
+            canOpenMore: moreTarget != nil || keypadTarget != nil,
             sourceAppName: sourceAppName
         ) else {
             return nil
         }
 
-        return InspectedCall(info: info, answerTarget: answerTarget, hangUpTarget: hangUpTarget)
+        return InspectedCall(
+            info: info,
+            answerTarget: answerTarget,
+            hangUpTarget: hangUpTarget,
+            fallbackHangUpTargets: fallbackHangUpTargets,
+            muteTarget: muteTarget,
+            videoTarget: videoTarget,
+            keypadTarget: keypadTarget,
+            moreTarget: moreTarget,
+            windowElement: windowElement,
+            ownerPID: ownerPID,
+            ownerBundleID: ownerBundleID
+        )
     }
 
-    private func childImageOrTextLabels(from children: [AXUIElement]) -> [String] {
+    nonisolated private func childImageOrTextLabels(from children: [AXUIElement]) -> [String] {
         var labels: [String] = []
         for child in children.prefix(6) {
             AXUIElementSetMessagingTimeout(child, Self.axTimeout)
@@ -878,14 +1598,14 @@ final class CallMonitorManager: ObservableObject {
         return labels
     }
 
-    private func copyActionNames(from element: AXUIElement) -> [String]? {
+    nonisolated private func copyActionNames(from element: AXUIElement) -> [String]? {
         var names: CFArray?
         let status = AXUIElementCopyActionNames(element, &names)
         guard status == .success else { return nil }
         return names as? [String]
     }
 
-    private func copyAXAttribute<T>(_ attribute: CFString, from element: AXUIElement) -> T? {
+    nonisolated private func copyAXAttribute<T>(_ attribute: CFString, from element: AXUIElement) -> T? {
         var value: CFTypeRef?
         let status = AXUIElementCopyAttributeValue(element, attribute, &value)
         guard status == .success else { return nil }

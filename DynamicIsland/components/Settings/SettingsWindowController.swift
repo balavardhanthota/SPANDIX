@@ -60,6 +60,12 @@ class SettingsWindowController: NSWindowController {
         guard let window = window else { return }
         let settingsView = SettingsView(updaterController: updaterController)
         let hostingView = NSHostingView(rootView: settingsView)
+        // Prevent NSHostingView.updateAnimatedWindowSize(_:) from resizing the
+        // window mid-display-cycle when switching tabs inside NavigationSplitView.
+        if #available(macOS 13.0, *) {
+            hostingView.sizingOptions = []
+        }
+        window.minSize = NSSize(width: 680, height: 520)
         window.contentView = hostingView
         hasContent = true
     }

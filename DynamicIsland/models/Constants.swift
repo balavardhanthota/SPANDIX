@@ -1051,6 +1051,20 @@ enum LockScreenLiveActivityIconStyle: String, Defaults.Serializable {
     var showsFingerprint: Bool { self == .fingerprint || self == .both }
 }
 
+enum CallBannerDisplayMode: String, CaseIterable, Identifiable, Defaults.Serializable {
+    case spandixOnly
+    case appleAndSpandix
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .spandixOnly: return String(localized: "Only SPANDIX")
+        case .appleAndSpandix: return String(localized: "Apple & SPANDIX")
+        }
+    }
+}
+
 extension Defaults.Keys {
         // MARK: General
     static let updateChannel = Key<UpdateChannel>("updateChannel", default: .stable)
@@ -1631,6 +1645,7 @@ extension Defaults.Keys {
     // MARK: Screen Recording Detection Feature
     static let enableScreenRecordingDetection = Key<Bool>("enableScreenRecordingDetection", default: true)
     static let enableCallLiveActivity = Key<Bool>("enableCallLiveActivity", default: true)
+    static let callBannerDisplayMode = Key<CallBannerDisplayMode>("callBannerDisplayMode", default: .spandixOnly)
     static let ignoreNonMusicNowPlaying = Key<Bool>("ignoreNonMusicNowPlaying", default: true)
     static let showRecordingIndicator = Key<Bool>("showRecordingIndicator", default: true)
     static let recordingHoverStyle = Key<RecordingHoverStyle>("recordingHoverStyle", default: .default)

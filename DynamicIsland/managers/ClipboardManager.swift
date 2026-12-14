@@ -256,6 +256,11 @@ class ClipboardManager: ObservableObject {
     static var directoryOverride: URL?
 
     private static let defaultDataDirectory: URL = {
+        if AppRuntimeEnvironment.isRunningTests {
+            let dir = FileManager.default.temporaryDirectory.appendingPathComponent("SPANDIX-TestClipboardData", isDirectory: true)
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            return dir
+        }
         let documentsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
         let clipboardDir = documentsPath.appendingPathComponent("ClipboardData")
         
@@ -266,6 +271,10 @@ class ClipboardManager: ObservableObject {
     }()
     
     private init() {
+        guard !AppRuntimeEnvironment.isRunningTests else {
+            observeHistoryPersistence()
+            return
+        }
         lastChangeCount = NSPasteboard.general.changeCount
         loadHistoryFromDefaults()
         cleanupOldFiles()

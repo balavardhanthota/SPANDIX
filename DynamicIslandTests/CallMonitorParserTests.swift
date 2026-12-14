@@ -63,7 +63,8 @@ final class CallMonitorParserTests: XCTestCase {
         XCTAssertEqual(CallMonitorParser.classifyButtonAction(title: nil, description: "Answer Call"), .answer)
         XCTAssertEqual(CallMonitorParser.classifyButtonAction(title: "Decline", description: nil), .hangUp)
         XCTAssertEqual(CallMonitorParser.classifyButtonAction(title: "End Call", description: nil), .hangUp)
-        XCTAssertNil(CallMonitorParser.classifyButtonAction(title: "Mute", description: nil))
+        XCTAssertEqual(CallMonitorParser.classifyButtonAction(title: "Mute", description: nil), .mute)
+        XCTAssertNil(CallMonitorParser.classifyButtonAction(title: "Reply", description: nil))
     }
 
     func testActiveConnectedCallParsesTalkDuration() {
@@ -125,7 +126,49 @@ final class CallMonitorParserTests: XCTestCase {
             CallMonitorParser.classifyButtonAction(title: "Decline Options", description: nil),
             .hangUp
         )
+        XCTAssertEqual(
+            CallMonitorParser.classifyButtonAction(title: "Mute", description: nil),
+            .mute
+        )
+        XCTAssertEqual(
+            CallMonitorParser.classifyButtonAction(title: nil, description: "video.fill"),
+            .video
+        )
+        XCTAssertEqual(
+            CallMonitorParser.classifyButtonAction(title: "Keypad", description: nil),
+            .keypad
+        )
+        XCTAssertEqual(
+            CallMonitorParser.classifyButtonAction(title: "More", description: nil),
+            .more
+        )
         XCTAssertFalse(CallMonitorParser.containsExplicitIncomingCallSignal(in: ["Messages", "Hello there"]))
+        XCTAssertFalse(CallMonitorParser.containsExplicitIncomingCallSignal(in: ["Amma ❤️, Using Your iPhone..."]))
+        XCTAssertTrue(CallMonitorParser.containsActiveContinuitySignal(in: ["Amma ❤️, Using Your iPhone..."]))
+    }
+
+    func testParsesActiveContinuityCallWithTruncatedUsingYourIPhone() {
+        let info = CallMonitorParser.parseCallerDetails(
+            from: ["Amma ❤️ or Amma❤️, Using Your iP..."],
+            hasAnswerAction: false,
+            hasHangUpAction: true,
+            canMute: true,
+            isMuted: false,
+            canSwitchToVideo: true,
+            canOpenKeypad: true,
+            canOpenMore: true,
+            sourceAppName: "Phone"
+        )
+
+        XCTAssertNotNil(info)
+        XCTAssertEqual(info?.callerName, "Amma ❤️ or Amma❤️")
+        XCTAssertEqual(info?.isIncoming, false)
+        XCTAssertEqual(info?.canAnswer, false)
+        XCTAssertEqual(info?.canHangUp, true)
+        XCTAssertEqual(info?.canMute, true)
+        XCTAssertEqual(info?.canSwitchToVideo, true)
+        XCTAssertEqual(info?.canOpenMore, true)
+        XCTAssertNotNil(info?.connectedAt)
     }
 
     func testParsesUnknownIPhoneNumberBannerWithGenericLabel() {

@@ -28,4 +28,16 @@ enum AppRuntimeEnvironment {
         return false
         #endif
     }()
+
+    /// `true` when running inside XCTest/XCUITest in DEBUG builds; always false in Release.
+    static let isRunningTests: Bool = {
+        #if DEBUG
+        return isUITesting
+            || ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+            || ProcessInfo.processInfo.environment["XCTestBundlePath"] != nil
+            || NSClassFromString("XCTestCase") != nil
+        #else
+        return false
+        #endif
+    }()
 }

@@ -79,12 +79,20 @@ final class AccessibilityPermissionStore: ObservableObject {
 
     nonisolated static func requestAutomaticPromptIfNeeded() {
 #if canImport(ApplicationServices)
-        guard !AppRuntimeEnvironment.isUITesting, !AXIsProcessTrusted() else { return }
+        guard !AppRuntimeEnvironment.isRunningTests else { return }
         let token = currentBuildPromptToken()
         guard Defaults[.didAutoPromptAccessibilityForBuild] != token else { return }
-        Defaults[.didAutoPromptAccessibilityForBuild] = token
-        let promptKey = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
-        _ = AXIsProcessTrustedWithOptions([promptKey: true] as CFDictionary)
+
+        // Delay startup check briefly so macOS TCC / LaunchServices finishes warming up
+        // after a reboot before deciding whether Accessibility is genuinely missing.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) {
+            guard !AXIsProcessTrusted() else { return }
+            guard Defaults[.didAutoPromptAccessibilityForBuild] != token else { return }
+            Defaults[.didAutoPromptAccessibilityForBuild] = token
+            UserDefaults.standard.synchronize()
+            let promptKey = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
+            _ = AXIsProcessTrustedWithOptions([promptKey: true] as CFDictionary)
+        }
 #endif
     }
 

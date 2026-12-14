@@ -16,10 +16,11 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import Foundation
-import SwiftUI
-import Observation
+import Combine
 import Defaults
+import Foundation
+import Observation
+import SwiftUI
 
 /// The half-finished files browsers leave in the Downloads folder, and the
 /// finished file each one is going to turn into.
@@ -184,6 +185,7 @@ class DownloadManager {
     /// for and is dropped if that is no longer the current one.
     private var monitorSession = 0
     private let queue = DispatchQueue(label: "com.dynamicisland.downloads.monitor", qos: .utility)
+    private var enableObserver: AnyCancellable?
     private var completionTimer: Timer?
     private var hasPerformedInitialScan: Bool = false
     private var previousInProgressFiles: Set<String> = []
@@ -205,15 +207,16 @@ class DownloadManager {
     }
     
     init() {
-        requestDownloadsPermissionIfNeeded()
-        startMonitoringIfNeeded()
-        
-        Defaults.publisher(.enableDownloadListener)
+        guard !AppRuntimeEnvironment.isRunningTests else { return }
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+            self?.startMonitoringIfNeeded()
+        }
+
+        enableObserver = Defaults.publisher(.enableDownloadListener, options: [])
+            .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
-                guard let self else { return }
-                Task { @MainActor in
-                    self.startMonitoringIfNeeded()
-                }
+                self?.startMonitoringIfNeeded()
             }
     }
     
