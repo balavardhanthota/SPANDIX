@@ -633,7 +633,7 @@ struct SpandixHomeHubView<CalendarContent: View>: View {
                 Spacer()
                 if !calendarManager.hasCalendarAccess {
                     Button("Grant Access") {
-                        Task { await calendarManager.checkCalendarAuthorization() }
+                        Task { await calendarManager.checkCalendarAuthorization(openSettingsIfDenied: true) }
                     }
                     .font(.system(size: 9.5, weight: .semibold))
                     .buttonStyle(.link)

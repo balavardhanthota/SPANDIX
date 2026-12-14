@@ -787,7 +787,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         Defaults.Keys.migrateClipboardShortcutToV()
         Defaults.Keys.migrateClipboardDisplayModeToNotchTab()
 
-        _ = CallMonitorManager.shared
+        // Call Screen monitoring temporarily disabled while preserving code in git.
+        // _ = CallMonitorManager.shared
         if Defaults[.enableClipboardManager], ClipboardProviderManager.usesBuiltInClipboard, !ClipboardManager.shared.isMonitoring {
             ClipboardManager.shared.startMonitoring()
         }

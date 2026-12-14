@@ -164,22 +164,35 @@ class CalendarManager: ObservableObject {
         await refreshAuthorization()
     }
 
-    func checkCalendarAuthorization() async {
-        await checkAuthorization(for: .event)
+    func checkCalendarAuthorization(openSettingsIfDenied: Bool = false) async {
+        await checkAuthorization(for: .event, openSettingsIfDenied: openSettingsIfDenied)
     }
 
-    func checkReminderAuthorization() async {
-        await checkAuthorization(for: .reminder)
+    func checkReminderAuthorization(openSettingsIfDenied: Bool = false) async {
+        await checkAuthorization(for: .reminder, openSettingsIfDenied: openSettingsIfDenied)
     }
 
-    private func checkAuthorization(for entity: EKEntityType) async {
+    private func checkAuthorization(for entity: EKEntityType, openSettingsIfDenied: Bool) async {
         let status = EKEventStore.authorizationStatus(for: entity)
         // Calendar write-only permission still needs an explicit full-access
         // request before calendars can be listed or read.
         if CalendarAccess.canRequest(status) {
+            await MainActor.run {
+                NSApp.activate(ignoringOtherApps: true)
+            }
             _ = await calendarService.requestAccess(to: entity)
         }
         await refreshAuthorization()
+
+        let updatedStatus = EKEventStore.authorizationStatus(for: entity)
+        if !CalendarAccess.canRead(updatedStatus), openSettingsIfDenied {
+            let anchor = (entity == .event) ? "Privacy_Calendars" : "Privacy_Reminders"
+            if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(anchor)") {
+                await MainActor.run {
+                    _ = NSWorkspace.shared.open(url)
+                }
+            }
+        }
     }
 
     func updateSelectedCalendars() {

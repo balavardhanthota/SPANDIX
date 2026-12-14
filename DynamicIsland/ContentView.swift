@@ -58,7 +58,8 @@ struct ContentView: View {
     @ObservedObject var lockScreenManager = LockScreenManager.shared
     @ObservedObject private var networkConnectivityManager = NetworkConnectivityManager.shared
     @ObservedObject private var menuBarLayout = MenuBarLayout.shared
-    @ObservedObject private var callManager = CallMonitorManager.shared
+    // Call Screen UI temporarily disabled (preserved in source/git).
+    // @ObservedObject private var callManager = CallMonitorManager.shared
     /// Width of the closed-notch content, measured so its left edge can be
     /// compared against the frontmost app's menus. Only the *size* is read --
     /// the offset that follows does not change it, so there is no feedback.
@@ -116,7 +117,7 @@ struct ContentView: View {
     @Default(.openNotchHeight) var openNotchHeight
     @Default(.minimalisticOpenNotchWidth) var minimalisticOpenNotchWidth
     @Default(.minimalisticOpenNotchHeight) var minimalisticOpenNotchHeight
-    @Default(.enableCallLiveActivity) var enableCallLiveActivity
+    // @Default(.enableCallLiveActivity) var enableCallLiveActivity
     @Default(.closedNotchWidth) var closedNotchWidth
     @Default(.customizePhysicalNotchWidth) var customizePhysicalNotchWidth
     @Default(.cornerRadiusScaling) var cornerRadiusScaling
@@ -259,9 +260,11 @@ struct ContentView: View {
             statsSecondRowProgress: coordinator.statsSecondRowExpansion,
             closedNotchHeight: vm.effectiveClosedNotchHeight
         )
+        /* Call Screen expansion temporarily disabled
         if vm.notchState == .open && enableCallLiveActivity && callManager.activeCall != nil {
             return CGSize(width: resolvedSize.width, height: resolvedSize.height + 74)
         }
+        */
         return resolvedSize
     }
     
@@ -605,11 +608,14 @@ struct ContentView: View {
     }
 
     private var isCallLiveActivityVisibleOnClosedNotch: Bool {
+        false
+        /* Call Screen temporarily disabled
         vm.notchState == .closed
             && enableCallLiveActivity
             && callManager.activeCall != nil
             && !vm.hideOnClosed
             && !lockScreenManager.isLocked
+        */
     }
 
     private var closedNotchInteractionLocked: Bool {
@@ -1603,6 +1609,7 @@ struct ContentView: View {
                           && coordinator.sneakPeek.value < 0
                           && AirPodsListeningMode.fromHUDSymbol(coordinator.sneakPeek.icon) != nil
 
+                      /* Call Screen closed live activity temporarily disabled
                       if vm.notchState == .closed && enableCallLiveActivity, let activeCall = callManager.activeCall, !vm.hideOnClosed, !lockScreenManager.isLocked {
                           CallClosedLiveActivityView(
                               call: activeCall,
@@ -1617,7 +1624,7 @@ struct ContentView: View {
                               onMore: { callManager.openMoreOptions() }
                           )
                           .transition(.opacity.animation(.smooth(duration: 0.2)))
-                      } else if currentScreenExpansionType == .battery
+                      } else */ if currentScreenExpansionType == .battery
                             && isBatteryHUDVisibleOnCurrentScreen
                             && vm.notchState == .closed
                             && Defaults[.showPowerStatusNotifications]
@@ -1836,6 +1843,7 @@ struct ContentView: View {
               
               ZStack {
                   if vm.notchState == .open {
+                      /* Call Screen expanded banner temporarily disabled
                       if enableCallLiveActivity, let activeCall = callManager.activeCall {
                           CallExpandedBannerView(
                               call: activeCall,
@@ -1848,6 +1856,7 @@ struct ContentView: View {
                           )
                           .padding(.bottom, 6)
                       }
+                      */
                       HStack(spacing: 0) {
                           // The tab rail, when the tab bar is set to the leading
                           // edge rather than the header.

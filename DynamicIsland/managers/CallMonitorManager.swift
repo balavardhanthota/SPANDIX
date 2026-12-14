@@ -643,6 +643,8 @@ final class CallMonitorManager: ObservableObject {
     private var currentPollInterval: TimeInterval = idlePollInterval
 
     private init() {
+        // Call Screen monitoring temporarily disabled in app runtime (preserved in source/git).
+        /*
         guard !AppRuntimeEnvironment.isRunningTests else { return }
 
         enabledObserver = Defaults.publisher(.enableCallLiveActivity, options: [.initial])
@@ -677,25 +679,20 @@ final class CallMonitorManager: ObservableObject {
                     self.refreshCallState()
                 }
             }
+        */
     }
 
     func refreshAccessibilityStatus() {
-        AccessibilityPermissionStore.shared.refreshStatus()
-        hasAccessibilityPermission = AXIsProcessTrusted()
-        if hasAccessibilityPermission, Defaults[.enableCallLiveActivity] {
-            refreshCallState()
-        }
+        // Disabled while Call Screen is commented out.
     }
 
     func requestAccessibilityPermission() {
-        AccessibilityPermissionStore.shared.resetStaleGrantAndPrompt()
-        refreshAccessibilityStatus()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
-            self?.refreshAccessibilityStatus()
-        }
+        // Disabled while Call Screen is commented out.
     }
 
     func startMonitoring() {
+        // Disabled while Call Screen is commented out.
+        /*
         guard Defaults[.enableCallLiveActivity] else {
             stopMonitoring()
             return
@@ -704,6 +701,7 @@ final class CallMonitorManager: ObservableObject {
 
         schedulePollTimer(interval: activeCall != nil ? Self.activePollInterval : Self.idlePollInterval)
         refreshCallState()
+        */
     }
 
     private func schedulePollTimer(interval: TimeInterval) {
@@ -934,6 +932,9 @@ final class CallMonitorManager: ObservableObject {
     }
 
     private func refreshCallState() {
+        // Call Screen monitoring disabled in runtime.
+        return
+        /*
         let trusted = AXIsProcessTrusted()
         if hasAccessibilityPermission != trusted {
             hasAccessibilityPermission = trusted
@@ -1002,6 +1003,7 @@ final class CallMonitorManager: ObservableObject {
                 }
             }
         }
+        */
     }
 
     private struct TargetAppSnapshot: @unchecked Sendable {

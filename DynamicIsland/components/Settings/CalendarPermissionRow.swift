@@ -40,16 +40,14 @@ struct CalendarPermissionRow: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack {
-                    if CalendarAccess.canRequest(status) {
-                        Button("Request Access") {
-                            requesting = true
-                            Task {
-                                await requestAccess()
-                                requesting = false
-                            }
+                    Button(CalendarAccess.canRequest(status) ? "Request Access" : "Grant Permission") {
+                        requesting = true
+                        Task {
+                            await requestAccess()
+                            requesting = false
                         }
-                        .disabled(requesting)
                     }
+                    .disabled(requesting)
                     Button("Open System Settings") { NSWorkspace.shared.open(settingsURL) }
                 }
             }

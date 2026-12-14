@@ -295,9 +295,11 @@ private enum SettingsSearchIndex {
         SettingsSearchEntry(tab: .liveActivities, title: "Enable microphone detection", keywords: ["microphone", "privacy"], highlightID: SettingsTab.liveActivities.highlightID(for: "Enable Microphone Detection")),
         SettingsSearchEntry(tab: .liveActivities, title: "Enable music live activity", keywords: ["music", "now playing"], highlightID: SettingsTab.liveActivities.highlightID(for: "Enable music live activity")),
         SettingsSearchEntry(tab: .liveActivities, title: "Enable reminder live activity", keywords: ["reminder", "live activity"], highlightID: SettingsTab.liveActivities.highlightID(for: "Enable reminder live activity")),
+        /* Call Screen settings entries temporarily disabled
         SettingsSearchEntry(tab: .calls, title: "Enable local call live activity", keywords: ["call", "phone", "facetime", "incoming", "answer", "lift", "hang up", "mute", "permission", "local"], highlightID: SettingsTab.calls.highlightID(for: "Enable local call live activity")),
         SettingsSearchEntry(tab: .calls, title: "Call Banner Display", keywords: ["call", "only spandix", "apple", "hide banner", "display mode"], highlightID: SettingsTab.calls.highlightID(for: "Call Banner Display")),
         SettingsSearchEntry(tab: .calls, title: "Call Notification Accessibility Permission", keywords: ["call", "permission", "accessibility", "local"], highlightID: SettingsTab.calls.highlightID(for: "Call Notification Permission")),
+        */
 
         // Battery (Charge)
         SettingsSearchEntry(tab: .battery, title: "Show battery indicator", keywords: ["battery hud", "charge"], highlightID: SettingsTab.battery.highlightID(for: "Show battery indicator")),
@@ -819,7 +821,7 @@ struct SettingsView: View {
             // Media & Display
             .media,
             .liveActivities,
-            .calls,
+            // .calls, // Call Screen temporarily disabled
             .lockScreen,
             .devices,
             // System
@@ -1045,9 +1047,8 @@ struct SettingsView: View {
                 LiveActivitiesSettings()
             }
         case .calls:
-            SettingsForm(tab: .calls) {
-                CallSettings()
-            }
+            // Call Screen UI disabled
+            EmptyView()
         case .appearance:
             SettingsForm(tab: .appearance) {
                 Appearance()
@@ -4053,10 +4054,10 @@ struct CalendarSettings: View {
         Form {
             Section(header: Text("Permissions")) {
                 CalendarPermissionRow(entity: .event, status: calendarManager.calendarAuthorizationStatus) {
-                    await calendarManager.checkCalendarAuthorization()
+                    await calendarManager.checkCalendarAuthorization(openSettingsIfDenied: true)
                 }
                 CalendarPermissionRow(entity: .reminder, status: calendarManager.reminderAuthorizationStatus) {
-                    await calendarManager.checkReminderAuthorization()
+                    await calendarManager.checkReminderAuthorization(openSettingsIfDenied: true)
                 }
             }
 
@@ -4966,6 +4967,7 @@ struct LiveActivitiesSettings: View {
                 Text("Configure countdown style and lock screen widgets in the Calendar tab.")
             }
 
+            /* Call Live Activity toggle temporarily disabled
             Section {
                 Defaults.Toggle(key: .enableCallLiveActivity) {
                     Text("Enable local call live activity")
@@ -4976,6 +4978,7 @@ struct LiveActivitiesSettings: View {
             } footer: {
                 Text("Configure call notification access, local-only guarantees, and preview Lift / Hang Up controls in the Calls tab.")
             }
+            */
 
             Section {
                 Defaults.Toggle(key: .enableScreenRecordingDetection) {

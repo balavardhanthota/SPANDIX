@@ -536,8 +536,7 @@ struct LockScreenWeatherWidget: View {
 			calendarRowVisible = shouldShowCalendarRow
 
 			Task {
-				await calendarManager.checkCalendarAuthorization()
-				await calendarManager.checkReminderAuthorization()
+				await calendarManager.refreshAuthorization()
 				await calendarManager.updateLockScreenEvents(force: true)
 			}
 
