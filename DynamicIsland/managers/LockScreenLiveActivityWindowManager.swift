@@ -79,7 +79,7 @@ class LockScreenLiveActivityWindowManager {
     private func windowSize(for notchSize: CGSize) -> CGSize {
         let indicatorWidth = max(0, notchSize.height - 12)
         let horizontalPadding = isDynamicIslandMode ? 8 : cornerRadiusInsets.closed.bottom
-        let topOffset: CGFloat = isDynamicIslandMode ? dynamicIslandTopOffset : 0
+        let topOffset: CGFloat = isDynamicIslandMode ? resolvedDynamicIslandTopOffset(for: lockContext()?.screen.localizedName) : 0
 
         let totalWidth = notchSize.width + (indicatorWidth * 2) + (horizontalPadding * 2)
 

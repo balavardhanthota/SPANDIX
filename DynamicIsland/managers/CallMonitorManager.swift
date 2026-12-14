@@ -65,6 +65,7 @@ enum CallMonitorParser {
     private static let ignoredBannerLabels: Set<String> = [
         "facetime",
         "phone",
+        "phone call",
         "continuity",
         "incoming call",
         "incoming audio call",
@@ -93,32 +94,57 @@ enum CallMonitorParser {
         "mute",
         "speaker",
         "notification center",
-        "notifications"
+        "notifications",
+        "time sensitive",
+        "now",
+        "today",
+        "yesterday"
     ]
 
     static func classifyButtonAction(
         title: String?,
         description: String?,
-        identifier: String? = nil
+        identifier: String? = nil,
+        help: String? = nil
     ) -> CallActionKind? {
-        let candidates = [title, description, identifier]
+        let candidates = [title, description, help, identifier]
             .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
             .filter { !$0.isEmpty }
 
         for text in candidates {
+            let normalizedName = text.replacingOccurrences(of: "name: ", with: "name:")
             if text == "accept" || text == "answer" || text == "lift" || text == "pick up"
                 || text.contains("accept call") || text.contains("answer call")
-                || text == "join" || text.contains("name:accept") || text.contains("name:answer") {
+                || text.contains("accept audio") || text.contains("answer audio")
+                || text.contains("accept video") || text.contains("answer video")
+                || text == "join" || text.contains("phone.fill") || text.contains("phone.arrow")
+                || normalizedName.contains("name:accept") || normalizedName.contains("name:answer")
+                || normalizedName.contains("name:join") {
                 return .answer
             }
             if text == "decline" || text == "end" || text == "end call"
                 || text == "hang up" || text == "hangup" || text == "reject"
                 || text.contains("decline call") || text.contains("end call")
-                || text.contains("name:decline") || text.contains("name:end") {
+                || text.contains("send to voicemail") || text.contains("voicemail")
+                || text.contains("phone.down")
+                || normalizedName.contains("name:decline") || normalizedName.contains("name:end")
+                || normalizedName.contains("name:hang") || normalizedName.contains("name:reject") {
                 return .hangUp
             }
         }
         return nil
+    }
+
+    static func containsExplicitIncomingCallSignal(in rawTexts: [String]) -> Bool {
+        let lowered = rawTexts.joined(separator: " ").lowercased()
+        return lowered.contains("from your iphone")
+            || lowered.contains("using your iphone")
+            || lowered.contains("iphone cellular call")
+            || lowered.contains("incoming call")
+            || lowered.contains("incoming audio call")
+            || lowered.contains("incoming video call")
+            || lowered.contains("facetime audio")
+            || lowered.contains("facetime video")
     }
 
     static func looksLikePhoneNumber(_ value: String) -> Bool {
@@ -176,8 +202,26 @@ enum CallMonitorParser {
     ) -> CallInfo? {
         guard hasAnswerAction || hasHangUpAction else { return nil }
 
-        let cleanedTexts = rawTexts
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        // Expand VoiceOver summary strings like "Phone, Chintu 😍, From Your iPhone"
+        // when one segment is a known call banner label.
+        var expandedTexts: [String] = []
+        for raw in rawTexts {
+            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { continue }
+            if trimmed.contains(", ") {
+                let parts = trimmed
+                    .components(separatedBy: ", ")
+                    .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                    .filter { !$0.isEmpty }
+                if parts.count > 1 && parts.contains(where: { ignoredBannerLabels.contains($0.lowercased()) }) {
+                    expandedTexts.append(contentsOf: parts)
+                    continue
+                }
+            }
+            expandedTexts.append(trimmed)
+        }
+
+        let cleanedTexts = expandedTexts
             .filter { !$0.isEmpty }
 
         let loweredJoined = cleanedTexts.joined(separator: " ").lowercased()
@@ -427,30 +471,85 @@ final class CallMonitorManager: ObservableObject {
 
         let targetApps: [(bundleID: String, label: String, includeMenuBar: Bool)] = [
             ("com.apple.notificationcenterui", "Phone", false),
+            ("com.apple.UserNotificationCenter", "Phone", false),
+            ("com.apple.mobilephone", "Phone", true),
             ("com.apple.Phone", "Phone", false),
             ("com.apple.InCallService", "Phone", false),
             ("com.apple.FaceTime", "FaceTime", true),
             ("com.apple.controlcenter", "Phone", true)
         ]
 
-        for target in targetApps {
-            if let detected = inspectTargetApp(
-                bundleIdentifier: target.bundleID,
-                sourceAppName: target.label,
-                includeMenuBar: target.includeMenuBar
-            ) {
-                answerTarget = detected.answerTarget
-                hangUpTarget = detected.hangUpTarget
+        var inspectedPIDs: Set<pid_t> = []
 
-                let info = stabilizedCallInfo(from: detected.info)
-                if activeCall != info {
-                    activeCall = info
+        for target in targetApps {
+            for app in NSRunningApplication.runningApplications(withBundleIdentifier: target.bundleID) {
+                inspectedPIDs.insert(app.processIdentifier)
+                if let detected = inspectProcess(
+                    pid: app.processIdentifier,
+                    sourceAppName: target.label,
+                    includeMenuBar: target.includeMenuBar
+                ) {
+                    applyDetectedCall(detected)
+                    return
                 }
+            }
+        }
+
+        // Also inspect any on-screen Notification Center / Phone / FaceTime helper PID
+        // reported locally by CoreGraphics window metadata.
+        for candidate in discoverOnScreenCallWindowProcesses(excluding: inspectedPIDs) {
+            if let detected = inspectProcess(
+                pid: candidate.pid,
+                sourceAppName: candidate.label,
+                includeMenuBar: false
+            ) {
+                applyDetectedCall(detected)
                 return
             }
         }
 
         clearInMemoryCallState()
+    }
+
+    private func applyDetectedCall(_ detected: InspectedCall) {
+        answerTarget = detected.answerTarget
+        hangUpTarget = detected.hangUpTarget
+
+        let info = stabilizedCallInfo(from: detected.info)
+        if activeCall != info {
+            activeCall = info
+        }
+    }
+
+    private func discoverOnScreenCallWindowProcesses(excluding existingPIDs: Set<pid_t>) -> [(pid: pid_t, label: String)] {
+        guard let windowList = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else {
+            return []
+        }
+
+        var seen = existingPIDs
+        var matches: [(pid: pid_t, label: String)] = []
+
+        for info in windowList {
+            guard let pidNumber = info[kCGWindowOwnerPID as String] as? NSNumber else { continue }
+            let pid = pid_t(pidNumber.int32Value)
+            guard pid > 0, !seen.contains(pid) else { continue }
+            guard let ownerName = (info[kCGWindowOwnerName as String] as? String)?.lowercased() else { continue }
+
+            let label: String?
+            if ownerName.contains("facetime") {
+                label = "FaceTime"
+            } else if ownerName.contains("notification") || ownerName.contains("phone") || ownerName.contains("incall") {
+                label = "Phone"
+            } else {
+                label = nil
+            }
+
+            if let label {
+                seen.insert(pid)
+                matches.append((pid: pid, label: label))
+            }
+        }
+        return matches
     }
 
     private func stabilizedCallInfo(from detected: CallInfo) -> CallInfo {
@@ -501,16 +600,12 @@ final class CallMonitorManager: ObservableObject {
         let hangUpTarget: AXActionTarget?
     }
 
-    private func inspectTargetApp(
-        bundleIdentifier: String,
+    private func inspectProcess(
+        pid: pid_t,
         sourceAppName: String,
         includeMenuBar: Bool
     ) -> InspectedCall? {
-        guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: bundleIdentifier).first else {
-            return nil
-        }
-
-        let appElement = AXUIElementCreateApplication(app.processIdentifier)
+        let appElement = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(appElement, Self.axTimeout)
 
         var roots: [AXUIElement] = copyAXAttribute(kAXWindowsAttribute as CFString, from: appElement) ?? []
@@ -522,21 +617,60 @@ final class CallMonitorManager: ObservableObject {
         }
 
         for root in roots {
-            if let inspected = inspectElementTree(root, sourceAppName: sourceAppName) {
+            // Isolate Notification Center banners/alerts so unrelated notifications never
+            // pollute caller metadata or exhaust a tiny global node budget.
+            let bannerContainers = findBannerContainers(under: root, maxNodes: 1600)
+            for container in bannerContainers {
+                if let inspected = evaluateContainerTree(container, sourceAppName: sourceAppName, maxNodes: 350) {
+                    return inspected
+                }
+            }
+            if let inspected = evaluateContainerTree(root, sourceAppName: sourceAppName, maxNodes: 900) {
                 return inspected
             }
         }
         return nil
     }
 
-    private func inspectElementTree(_ root: AXUIElement, sourceAppName: String) -> InspectedCall? {
+    private func findBannerContainers(under root: AXUIElement, maxNodes: Int) -> [AXUIElement] {
         var queue: [AXUIElement] = [root]
         var cursor = 0
-        let maxNodes = 600
+        var banners: [AXUIElement] = []
 
-        var texts: [String] = []
+        while cursor < queue.count && cursor < maxNodes {
+            let element = queue[cursor]
+            cursor += 1
+            AXUIElementSetMessagingTimeout(element, Self.axTimeout)
+
+            let subrole: String = copyAXAttribute(kAXSubroleAttribute as CFString, from: element) ?? ""
+            if subrole.contains("NotificationCenterBanner")
+                || subrole.contains("NotificationCenterAlert")
+                || subrole.contains("Banner")
+                || subrole.contains("Alert") {
+                banners.append(element)
+                continue
+            }
+
+            if let children: [AXUIElement] = copyAXAttribute(kAXChildrenAttribute as CFString, from: element) {
+                queue.append(contentsOf: children)
+            }
+        }
+        return banners
+    }
+
+    private func evaluateContainerTree(
+        _ root: AXUIElement,
+        sourceAppName: String,
+        maxNodes: Int
+    ) -> InspectedCall? {
+        var queue: [AXUIElement] = [root]
+        var cursor = 0
+
+        var leafTexts: [String] = []
+        var fallbackContainerTexts: [String] = []
         var answerTarget: AXActionTarget?
         var hangUpTarget: AXActionTarget?
+        var unmatchedActionButtons: [(element: AXUIElement, role: String, action: CFString)] = []
 
         while cursor < queue.count && cursor < maxNodes {
             let element = queue[cursor]
@@ -547,14 +681,27 @@ final class CallMonitorManager: ObservableObject {
             let subrole: String = copyAXAttribute(kAXSubroleAttribute as CFString, from: element) ?? ""
             let title: String? = copyAXAttribute(kAXTitleAttribute as CFString, from: element)
             let desc: String? = copyAXAttribute(kAXDescriptionAttribute as CFString, from: element)
+            let help: String? = copyAXAttribute(kAXHelpAttribute as CFString, from: element)
             let valueStr: String? = copyAXAttribute(kAXValueAttribute as CFString, from: element)
             let identifier: String? = copyAXAttribute(kAXIdentifierAttribute as CFString, from: element)
+            let children: [AXUIElement] = copyAXAttribute(kAXChildrenAttribute as CFString, from: element) ?? []
 
-            if role == (kAXButtonRole as String) || role == (kAXMenuItemRole as String) {
+            let isInteractiveRole = role == (kAXButtonRole as String)
+                || role == (kAXMenuItemRole as String)
+                || role == (kAXMenuButtonRole as String)
+                || role == (kAXPopUpButtonRole as String)
+
+            if isInteractiveRole {
+                let childLabels = childImageOrTextLabels(from: children)
+                let combinedDescription = ([desc] + childLabels)
+                    .compactMap { $0 }
+                    .joined(separator: " ")
+
                 switch CallMonitorParser.classifyButtonAction(
                     title: title,
-                    description: desc,
-                    identifier: identifier
+                    description: combinedDescription.isEmpty ? nil : combinedDescription,
+                    identifier: identifier,
+                    help: help
                 ) {
                 case .answer:
                     if answerTarget == nil {
@@ -565,19 +712,38 @@ final class CallMonitorManager: ObservableObject {
                         hangUpTarget = AXActionTarget(element: element, action: kAXPressAction as CFString)
                     }
                 case nil:
-                    break
+                    if let actionNames = copyActionNames(from: element),
+                       actionNames.contains(kAXPressAction as String) {
+                        unmatchedActionButtons.append((element: element, role: role, action: kAXPressAction as CFString))
+                    } else if role == (kAXMenuButtonRole as String) || role == (kAXButtonRole as String) {
+                        unmatchedActionButtons.append((element: element, role: role, action: kAXPressAction as CFString))
+                    }
+                }
+            } else if role == (kAXStaticTextRole as String) || role == (kAXTextFieldRole as String) {
+                for candidate in [valueStr, title, desc] {
+                    if let candidate {
+                        let trimmed = candidate.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if !trimmed.isEmpty {
+                            leafTexts.append(trimmed)
+                        }
+                    }
                 }
             } else {
                 for candidate in [title, valueStr, desc] {
-                    if let candidate, !candidate.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        texts.append(candidate)
+                    if let candidate {
+                        let trimmed = candidate.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if !trimmed.isEmpty {
+                            fallbackContainerTexts.append(trimmed)
+                        }
                     }
                 }
             }
 
-            if subrole.contains("NotificationCenter") || role == (kAXGroupRole as String) {
+            if subrole.contains("NotificationCenter")
+                || role == (kAXGroupRole as String)
+                || isInteractiveRole {
                 if let actionNames = copyActionNames(from: element) {
-                    for actionName in actionNames {
+                    for actionName in actionNames where actionName != (kAXPressAction as String) {
                         switch CallMonitorParser.classifyButtonAction(title: actionName, description: nil) {
                         case .answer:
                             if answerTarget == nil {
@@ -594,13 +760,30 @@ final class CallMonitorManager: ObservableObject {
                 }
             }
 
-            if let children: [AXUIElement] = copyAXAttribute(kAXChildrenAttribute as CFString, from: element) {
+            if !children.isEmpty {
                 queue.append(contentsOf: children)
             }
         }
 
+        let orderedTexts = leafTexts.isEmpty ? fallbackContainerTexts : (leafTexts + fallbackContainerTexts)
+
+        // Fallback for Notification Center Continuity call banners with two unlabeled
+        // icon-only buttons (green phone pill + red split decline pill):
+        if answerTarget == nil, hangUpTarget == nil,
+           unmatchedActionButtons.count >= 2,
+           CallMonitorParser.containsExplicitIncomingCallSignal(in: orderedTexts) {
+            if let menuButton = unmatchedActionButtons.first(where: { $0.role == (kAXMenuButtonRole as String) || $0.role == (kAXPopUpButtonRole as String) }),
+               let acceptButton = unmatchedActionButtons.first(where: { !CFEqual($0.element, menuButton.element) }) {
+                answerTarget = AXActionTarget(element: acceptButton.element, action: acceptButton.action)
+                hangUpTarget = AXActionTarget(element: menuButton.element, action: menuButton.action)
+            } else {
+                answerTarget = AXActionTarget(element: unmatchedActionButtons[0].element, action: unmatchedActionButtons[0].action)
+                hangUpTarget = AXActionTarget(element: unmatchedActionButtons[1].element, action: unmatchedActionButtons[1].action)
+            }
+        }
+
         guard let info = CallMonitorParser.parseCallerDetails(
-            from: texts,
+            from: orderedTexts,
             hasAnswerAction: answerTarget != nil,
             hasHangUpAction: hangUpTarget != nil,
             sourceAppName: sourceAppName
@@ -609,6 +792,22 @@ final class CallMonitorManager: ObservableObject {
         }
 
         return InspectedCall(info: info, answerTarget: answerTarget, hangUpTarget: hangUpTarget)
+    }
+
+    private func childImageOrTextLabels(from children: [AXUIElement]) -> [String] {
+        var labels: [String] = []
+        for child in children.prefix(6) {
+            AXUIElementSetMessagingTimeout(child, Self.axTimeout)
+            for attr in [kAXTitleAttribute, kAXDescriptionAttribute, kAXValueAttribute, kAXHelpAttribute, kAXIdentifierAttribute] {
+                if let str: String = copyAXAttribute(attr as CFString, from: child) {
+                    let trimmed = str.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !trimmed.isEmpty {
+                        labels.append(trimmed)
+                    }
+                }
+            }
+        }
+        return labels
     }
 
     private func copyActionNames(from element: AXUIElement) -> [String]? {

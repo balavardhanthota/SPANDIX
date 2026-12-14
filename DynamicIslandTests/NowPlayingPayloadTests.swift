@@ -106,4 +106,74 @@ final class NowPlayingPayloadTests: XCTestCase {
 
         XCTAssertFalse(MusicManager.isLikelyAdvertisement(state))
     }
+
+    func testNowPlayingFilterIgnoresNotificationsCallsAndShortBrowserChimes() {
+        XCTAssertTrue(NowPlayingFilter.shouldIgnore(
+            bundleIdentifier: "com.apple.notificationcenterui",
+            title: "Banner",
+            artist: "",
+            album: "",
+            duration: 2
+        ))
+        XCTAssertTrue(NowPlayingFilter.shouldIgnore(
+            bundleIdentifier: "com.apple.mobilephone",
+            title: "Ringtone",
+            artist: "",
+            album: "",
+            duration: 18
+        ))
+        XCTAssertTrue(NowPlayingFilter.shouldIgnore(
+            bundleIdentifier: "net.whatsapp.WhatsApp",
+            title: "Incoming call",
+            artist: "",
+            album: "",
+            duration: 10
+        ))
+        XCTAssertTrue(NowPlayingFilter.shouldIgnore(
+            bundleIdentifier: "com.google.Chrome",
+            title: "Gmail",
+            artist: "",
+            album: "",
+            duration: 3
+        ))
+        XCTAssertTrue(NowPlayingFilter.shouldIgnore(
+            bundleIdentifier: "com.google.Chrome",
+            title: "New Notification",
+            artist: "",
+            album: "",
+            duration: 0
+        ))
+    }
+
+    func testNowPlayingFilterPreservesDedicatedPlayersAndRealBrowserMusic() {
+        XCTAssertFalse(NowPlayingFilter.shouldIgnore(
+            bundleIdentifier: "com.apple.Music",
+            title: "Intro",
+            artist: "Artist",
+            album: "Album",
+            duration: 5
+        ))
+        XCTAssertFalse(NowPlayingFilter.shouldIgnore(
+            bundleIdentifier: "com.spotify.client",
+            title: "Interlude",
+            artist: "Artist",
+            album: "",
+            duration: 12
+        ))
+        XCTAssertFalse(NowPlayingFilter.shouldIgnore(
+            bundleIdentifier: "com.google.Chrome",
+            title: "Cheppalni Undhi",
+            artist: "S.P. Charan",
+            album: "",
+            duration: 245
+        ))
+        XCTAssertFalse(NowPlayingFilter.shouldIgnore(
+            bundleIdentifier: "com.apple.notificationcenterui",
+            title: "Chime",
+            artist: "",
+            album: "",
+            duration: 2,
+            filterEnabled: false
+        ))
+    }
 }

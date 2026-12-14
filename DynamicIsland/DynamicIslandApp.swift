@@ -704,7 +704,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         var adjusted = baseSize
         if shouldUseDynamicIslandMode(for: screen.localizedName) {
             adjusted.width += dynamicIslandShadowInset * 2
-            adjusted.height += dynamicIslandTopOffset
+            adjusted.height += resolvedDynamicIslandTopOffset(for: screen.localizedName)
         } else {
             adjusted.height += notchTopScreenBleed(for: screen.localizedName)
         }
@@ -1003,9 +1003,16 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }.store(in: &cancellables)
 
-        // The island's top margin is part of the window height on non-notch displays.
+        // The island's top margin and laptop-notch hugging mode affect window size/placement.
         Defaults.publisher(.dynamicIslandTopMargin, options: []).sink { [weak self] _ in
             self?.debouncedUpdateWindowSize()
+        }.store(in: &cancellables)
+
+        Defaults.publisher(.dynamicIslandHugNotch, options: []).sink { [weak self] _ in
+            DispatchQueue.main.async {
+                self?.adjustWindowPosition()
+                self?.updateWindowSizeIfNeeded()
+            }
         }.store(in: &cancellables)
 
         // Observe terminal settings changes

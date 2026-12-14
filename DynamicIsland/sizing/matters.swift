@@ -514,13 +514,26 @@ func notchTopScreenBleed(for screenName: String?) -> CGFloat {
 }
 
 /// Vertical offset from the top screen edge for the Dynamic Island pill.
-/// Creates a visual gap so the pill floats below the menu bar, mimicking
-/// the iPhone's Dynamic Island detachment from the physical screen edge.
-/// Adjustable in settings ("Island top margin"); iPhone Pill defaults to at least 6 pt.
+/// Respects the user's configured margin directly (so 0 pt hugs flush against
+/// the top edge). On displays with a physical camera notch, hugging mode keeps
+/// the pill aligned directly with the hardware notch bezel.
 var dynamicIslandTopOffset: CGFloat {
+    max(0, Defaults[.dynamicIslandTopMargin])
+}
+
+func resolvedDynamicIslandTopOffset(for screenName: String?) -> CGFloat {
+    let screen: NSScreen? = {
+        if let screenName, !screenName.isEmpty {
+            return NSScreen.screen(named: screenName)
+        }
+        return NSScreen.main
+    }()
     let base = max(0, Defaults[.dynamicIslandTopMargin])
-    if Defaults[.dynamicIslandPillStyle] == .iphone {
-        return max(base, 6)
+    if let screen, screen.safeAreaInsets.top > 0 {
+        if Defaults[.dynamicIslandHugNotch] {
+            return 0
+        }
+        return min(base, 4)
     }
     return base
 }
@@ -566,9 +579,18 @@ func getClosedNotchSize(screen: String? = nil) -> CGSize {
         if let topLeftNotchpadding: CGFloat = screen.auxiliaryTopLeftArea?.width,
            let topRightNotchpadding: CGFloat = screen.auxiliaryTopRightArea?.width
         {
-            notchWidth = screen.frame.width - topLeftNotchpadding - topRightNotchpadding + 4
-            
-            if Defaults[.customizePhysicalNotchWidth] || shouldUseDynamicIslandMode(for: screen.localizedName) {
+            let hardwareNotchWidth = screen.frame.width - topLeftNotchpadding - topRightNotchpadding + 4
+            notchWidth = hardwareNotchWidth
+
+            if shouldUseDynamicIslandMode(for: screen.localizedName) {
+                if Defaults[.customizePhysicalNotchWidth] {
+                    notchWidth = Defaults[.closedNotchWidth]
+                } else if Defaults[.dynamicIslandHugNotch] {
+                    notchWidth = max(hardwareNotchWidth + 12, Defaults[.closedNotchWidth])
+                } else {
+                    notchWidth = max(hardwareNotchWidth, Defaults[.closedNotchWidth])
+                }
+            } else if Defaults[.customizePhysicalNotchWidth] {
                 notchWidth = Defaults[.closedNotchWidth]
             }
         }

@@ -3458,6 +3458,17 @@ struct Media: View {
                 .font(.caption)
             }
 
+            if mediaController == .nowPlaying {
+                Section {
+                    Defaults.Toggle(key: .ignoreNonMusicNowPlaying) {
+                        Text("Ignore notification & call sounds")
+                    }
+                    .settingsHighlight(id: highlightID("Ignore notification & call sounds"))
+                } footer: {
+                    Text("Prevents short system/browser notification chimes, chat alerts, and ringtones from replacing music when using Now Playing.")
+                }
+            }
+
             if mediaController == .spotify {
                 SpotifyAuthSettingsSection()
                 SpotifyLikeButtonSettingsSection()
@@ -5161,6 +5172,8 @@ struct Appearance: View {
     @Default(.lockScreenTimerWidgetUsesBlur) private var timerGlassModeIsGlass
     @Default(.externalDisplayStyle) private var externalDisplayStyle
     @Default(.usePillOnNotchedDisplays) private var usePillOnNotchedDisplays
+    @Default(.dynamicIslandHugNotch) private var dynamicIslandHugNotch
+    @Default(.closedIdleStyle) private var closedIdleStyle
     @Default(.dynamicIslandPillStyle) private var dynamicIslandPillStyle
     @Default(.dynamicIslandTopMargin) private var dynamicIslandTopMargin
     @Default(.enableEdgeLights) private var enableEdgeLights
@@ -5271,9 +5284,19 @@ struct Appearance: View {
                             .onChange(of: usePillOnNotchedDisplays) {
                                 NotificationCenter.default.post(name: Notification.Name.notchHeightChanged, object: nil)
                             }
-                        Text("Applies the floating Dynamic Island pill on notched MacBooks too (note: the physical camera housing sits at the very top edge).")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                        if usePillOnNotchedDisplays {
+                            Toggle("Hug built-in laptop notch", isOn: $dynamicIslandHugNotch)
+                                .onChange(of: dynamicIslandHugNotch) {
+                                    NotificationCenter.default.post(name: Notification.Name.notchHeightChanged, object: nil)
+                                }
+                            Text("Wraps the Dynamic Island capsule closely around your MacBook camera notch with visible curved side wings.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        } else {
+                            Text("Applies the Dynamic Island pill on notched MacBooks too.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
                     }
 
                     Slider(value: $dynamicIslandTopMargin, in: 0...12, step: 1) {
@@ -5549,8 +5572,28 @@ struct Appearance: View {
                     }
                     .settingsHighlight(id: highlightID("Mirror Camera"))
                 }
+                Picker("Idle appearance", selection: $closedIdleStyle) {
+                    ForEach(ClosedIdleStyle.allCases) { style in
+                        Text(style.localizedName).tag(style)
+                    }
+                }
+                .onChange(of: closedIdleStyle) { _, newValue in
+                    Defaults[.showNotHumanFace] = (newValue == .customAnimation)
+                }
+                .settingsHighlight(id: highlightID("Idle appearance"))
+                Text(closedIdleStyle.description)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
                 Defaults.Toggle(key: .showNotHumanFace) {
                     Text("Idle Animation")
+                }
+                .onChange(of: Defaults[.showNotHumanFace]) { _, enabled in
+                    if enabled && closedIdleStyle != .customAnimation {
+                        closedIdleStyle = .customAnimation
+                    } else if !enabled && closedIdleStyle == .customAnimation {
+                        closedIdleStyle = .spandixPulse
+                    }
                 }
                 .settingsHighlight(id: highlightID("Idle Animation"))
             } header: {

@@ -83,4 +83,40 @@ final class CallMonitorParserTests: XCTestCase {
         XCTAssertEqual(CallMonitorParser.formatTalkDuration(84), "01:24")
         XCTAssertEqual(CallMonitorParser.formatTalkDuration(3665), "1:01:05")
     }
+
+    func testParsesContinuitySummaryBannerFromYourIPhone() {
+        let texts = [
+            "Phone, Chintu 😍, From Your iPhone"
+        ]
+
+        let info = CallMonitorParser.parseCallerDetails(
+            from: texts,
+            hasAnswerAction: true,
+            hasHangUpAction: true,
+            sourceAppName: "Phone"
+        )
+
+        XCTAssertNotNil(info)
+        XCTAssertEqual(info?.callerName, "Chintu 😍")
+        XCTAssertEqual(info?.isIncoming, true)
+        XCTAssertEqual(info?.canAnswer, true)
+        XCTAssertEqual(info?.canHangUp, true)
+        XCTAssertTrue(CallMonitorParser.containsExplicitIncomingCallSignal(in: texts))
+    }
+
+    func testClassifiesSplitAndHelpAttributedCallButtons() {
+        XCTAssertEqual(
+            CallMonitorParser.classifyButtonAction(title: nil, description: nil, help: "Answer Call"),
+            .answer
+        )
+        XCTAssertEqual(
+            CallMonitorParser.classifyButtonAction(title: "Name: Accept\nTarget: 1", description: nil),
+            .answer
+        )
+        XCTAssertEqual(
+            CallMonitorParser.classifyButtonAction(title: nil, description: "phone.down.fill"),
+            .hangUp
+        )
+        XCTAssertFalse(CallMonitorParser.containsExplicitIncomingCallSignal(in: ["Messages", "Hello there"]))
+    }
 }

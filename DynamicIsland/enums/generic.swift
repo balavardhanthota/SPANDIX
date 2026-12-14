@@ -106,6 +106,43 @@ enum EdgeLightStyle: String, CaseIterable, Defaults.Serializable, Identifiable {
     }
 }
 
+/// Idle display modes shown in the closed notch or Dynamic Island pill when no
+/// live activity or playback is active.
+enum ClosedIdleStyle: String, CaseIterable, Defaults.Serializable, Identifiable {
+    case spandixPulse = "spandixPulse"
+    case timeAndBattery = "timeAndBattery"
+    case customAnimation = "customAnimation"
+    case hidden = "hidden"
+
+    var id: String { rawValue }
+
+    var localizedName: String {
+        switch self {
+        case .spandixPulse:
+            return String(localized: "SPANDIX Pulse")
+        case .timeAndBattery:
+            return String(localized: "Time & Battery")
+        case .customAnimation:
+            return String(localized: "Idle Animation")
+        case .hidden:
+            return String(localized: "Blank")
+        }
+    }
+
+    var description: String {
+        switch self {
+        case .spandixPulse:
+            return String(localized: "Signature SPANDIX emblem on the left and calm ambient Spanda wave with battery status on the right.")
+        case .timeAndBattery:
+            return String(localized: "Live compact clock and battery indicator flanking the notch or Dynamic Island pill.")
+        case .customAnimation:
+            return String(localized: "Displays your chosen custom Lottie idle animation beside the notch.")
+        case .hidden:
+            return String(localized: "Keeps the closed notch minimal with no idle indicator.")
+        }
+    }
+}
+
 public enum ContentType: Int, Codable, Hashable, Equatable {
     case normal
     case menu

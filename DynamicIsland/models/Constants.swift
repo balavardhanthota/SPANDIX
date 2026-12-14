@@ -1076,6 +1076,10 @@ extension Defaults.Keys {
     )
     /// Allows Dynamic Island pill mode on Macs with a physical notch too.
     static let usePillOnNotchedDisplays = Key<Bool>("usePillOnNotchedDisplays", default: false)
+    /// Aligns the Dynamic Island pill tightly around a MacBook's physical hardware notch.
+    static let dynamicIslandHugNotch = Key<Bool>("dynamicIslandHugNotch", default: true)
+    /// Chooses what appears in the closed notch / Dynamic Island pill when idle.
+    static let closedIdleStyle = Key<ClosedIdleStyle>("closedIdleStyle", default: .spandixPulse)
     /// Chooses between iPhone-style deeply curved capsule pill and Classic pill.
     static let dynamicIslandPillStyle = Key<DynamicIslandPillStyle>(
         "dynamicIslandPillStyle",
@@ -1609,6 +1613,7 @@ extension Defaults.Keys {
     // MARK: Screen Recording Detection Feature
     static let enableScreenRecordingDetection = Key<Bool>("enableScreenRecordingDetection", default: true)
     static let enableCallLiveActivity = Key<Bool>("enableCallLiveActivity", default: true)
+    static let ignoreNonMusicNowPlaying = Key<Bool>("ignoreNonMusicNowPlaying", default: true)
     static let showRecordingIndicator = Key<Bool>("showRecordingIndicator", default: true)
     static let recordingHoverStyle = Key<RecordingHoverStyle>("recordingHoverStyle", default: .default)
     static let recordingControlMode = Key<RecordingControlMode>("recordingControlMode", default: .withStopButton)

@@ -163,4 +163,16 @@ final class NotchSizingTests: XCTestCase {
         XCTAssertEqual(minimalisticOpenNotchSize(isDynamicIslandMode: false).height, 260)
         XCTAssertEqual(minimalisticOpenNotchSize(isDynamicIslandMode: true).height, 260)
     }
+
+    func testClosedIdleStyleAndDynamicIslandZeroTopMargin() {
+        XCTAssertEqual(Defaults.Keys.closedIdleStyle.defaultValue, .spandixPulse)
+        XCTAssertEqual(ClosedIdleStyle.allCases, [.spandixPulse, .timeAndBattery, .customAnimation, .hidden])
+        XCTAssertTrue(Defaults.Keys.dynamicIslandHugNotch.defaultValue)
+
+        let originalMargin = Defaults[.dynamicIslandTopMargin]
+        defer { Defaults[.dynamicIslandTopMargin] = originalMargin }
+
+        Defaults[.dynamicIslandTopMargin] = 0
+        XCTAssertEqual(dynamicIslandTopOffset, 0)
+    }
 }

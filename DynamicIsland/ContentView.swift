@@ -107,6 +107,8 @@ struct ContentView: View {
     @Default(.showStandardMediaControls) var showStandardMediaControls
     @Default(.externalDisplayStyle) var externalDisplayStyle
     @Default(.usePillOnNotchedDisplays) var usePillOnNotchedDisplays
+    @Default(.dynamicIslandHugNotch) var dynamicIslandHugNotch
+    @Default(.closedIdleStyle) var closedIdleStyle
     @Default(.dynamicIslandPillStyle) var dynamicIslandPillStyle
     @Default(.dynamicIslandTopMargin) var dynamicIslandTopMargin
     @Default(.openNotchWidth) var openNotchWidth
@@ -218,13 +220,17 @@ struct ContentView: View {
             }
         }
         
-        return notchTabContentSize(
+        let resolvedSize = notchTabContentSize(
             from: baseSize,
             view: coordinator.currentView,
             isNotchOpen: vm.notchState == .open,
             statsSecondRowProgress: coordinator.statsSecondRowExpansion,
             closedNotchHeight: vm.effectiveClosedNotchHeight
         )
+        if vm.notchState == .open && enableCallLiveActivity && callManager.activeCall != nil {
+            return CGSize(width: resolvedSize.width, height: resolvedSize.height + 74)
+        }
+        return resolvedSize
     }
     
 
@@ -359,7 +365,7 @@ struct ContentView: View {
     }
 
     private var pillTopOffset: CGFloat {
-        isIslandMode ? dynamicIslandTopOffset : 0
+        isIslandMode ? resolvedDynamicIslandTopOffset(for: currentScreenName) : 0
     }
 
     private func closedMusicPairingEligible(hasActiveMusicSnapshot: Bool) -> Bool {
@@ -758,9 +764,9 @@ struct ContentView: View {
                 resolvedClipShape
                     .stroke(gradient.opacity(0.92 * opacity), lineWidth: 1.35)
             }
-            // Keep the top screen edge clean on attached notch displays.
+            // Keep the top screen edge clean on attached notch displays and hugging pills.
             .mask {
-                if isIslandMode {
+                if isIslandMode && (isNonNotchScreen || pillTopOffset > 0) {
                     Rectangle()
                 } else {
                     VStack(spacing: 0) {
@@ -1031,7 +1037,7 @@ struct ContentView: View {
         }
         .frame(
             maxWidth: (dynamicNotchSize.width + (vm.notchState == .open ? 24 : 0) + (isDynamicIslandMode ? dynamicIslandShadowInset * 2 : 0)).rounded(),
-            maxHeight: (dynamicNotchSize.height + (vm.notchState == .open ? 12 : 0) + (isIslandMode ? 0 : notchTopScreenBleedAmount) + (isDynamicIslandMode ? dynamicIslandTopOffset + dynamicIslandShadowInset * 2 : currentShadowPadding)).rounded(),
+            maxHeight: (dynamicNotchSize.height + (vm.notchState == .open ? 12 : 0) + (isIslandMode ? 0 : notchTopScreenBleedAmount) + (isDynamicIslandMode ? pillTopOffset + dynamicIslandShadowInset * 2 : currentShadowPadding)).rounded(),
             alignment: .top
         )
         .animation(nil, value: vm.notchState)
@@ -1457,14 +1463,33 @@ struct ContentView: View {
                       } else if !coordinator.expandingView.show && vm.notchState == .closed && !shelfState.isEmpty && !vm.hideOnClosed && !lockScreenManager.isLocked && !enableMinimalisticUI {
                           ShelfInlineLiveActivity()
                               .transition(.opacity.animation(.smooth(duration: 0.25)))
-                      } else if !isCurrentScreenExpansionVisible && vm.notchState == .closed && (!musicManager.isPlaying && musicManager.isPlayerIdle) && Defaults[.showNotHumanFace] && !vm.hideOnClosed  {
-                          DynamicIslandFaceAnimation().animation(.interactiveSpring, value: musicManager.isPlayerIdle)
-                      } else if vm.notchState == .open {
-                          DynamicIslandHeader()
-                              .frame(height: (Defaults[.enableMinimalisticUI] && isDynamicIslandMode) ? nil : max(24, vm.effectiveClosedNotchHeight))
-                       } else {
-                           Rectangle().fill(.clear).frame(width: vm.closedNotchSize.width - 20, height: vm.effectiveClosedNotchHeight)
-                       }
+                      } else {
+                          let resolvedIdleStyle: ClosedIdleStyle = (closedIdleStyle == .spandixPulse && Defaults[.showNotHumanFace])
+                              ? .customAnimation
+                              : closedIdleStyle
+                          if !isCurrentScreenExpansionVisible && vm.notchState == .closed && (!musicManager.isPlaying && musicManager.isPlayerIdle) && resolvedIdleStyle == .customAnimation && !vm.hideOnClosed {
+                              DynamicIslandFaceAnimation().animation(.interactiveSpring, value: musicManager.isPlayerIdle)
+                          } else if !isCurrentScreenExpansionVisible && vm.notchState == .closed && (!musicManager.isPlaying && musicManager.isPlayerIdle) && (resolvedIdleStyle == .spandixPulse || resolvedIdleStyle == .timeAndBattery) && !vm.hideOnClosed && !lockScreenManager.isLocked {
+                              SpandixIdleClosedView(
+                                  style: resolvedIdleStyle,
+                                  closedNotchWidth: vm.closedNotchSize.width,
+                                  closedHeight: vm.effectiveClosedNotchHeight,
+                                  isHovering: isHovering,
+                                  isDynamicIslandMode: isIslandMode,
+                                  hasPhysicalNotch: !isNonNotchScreen,
+                                  batteryLevel: Int(batteryModel.levelBattery.rounded()),
+                                  isCharging: batteryModel.isCharging || batteryModel.isPluggedIn,
+                                  isLowPowerMode: batteryModel.isInLowPowerMode
+                              )
+                              .preference(key: ClosedWingsGatherableKey.self, value: true)
+                              .transition(.opacity.animation(.smooth(duration: 0.2)))
+                          } else if vm.notchState == .open {
+                              DynamicIslandHeader()
+                                  .frame(height: (Defaults[.enableMinimalisticUI] && isDynamicIslandMode) ? nil : max(24, vm.effectiveClosedNotchHeight))
+                          } else {
+                              Rectangle().fill(.clear).frame(width: vm.closedNotchSize.width - 20, height: vm.effectiveClosedNotchHeight)
+                          }
+                      }
                       
                       if isSneakPeekVisibleOnCurrentScreen {
                           if (coordinator.sneakPeek.type != .music) && (coordinator.sneakPeek.type != .battery) && (coordinator.sneakPeek.type != .timer) && (coordinator.sneakPeek.type != .reminder) && (coordinator.sneakPeek.type != .capsLock) && !coordinator.sneakPeek.type.isExtensionPayload && !Defaults[.inlineHUD] && !isAirPodsListeningModeSneak && ((coordinator.sneakPeek.type != .volume && coordinator.sneakPeek.type != .brightness && coordinator.sneakPeek.type != .backlight) || vm.notchState == .closed) {
@@ -2881,7 +2906,7 @@ struct ContentView: View {
         // Gathered wings move the whole surface to one side (see
         // `closedSurfaceOffset`); the hit area moves with it.
         let minX = screen.frame.midX + closedSurfaceOffset - width / 2
-        let minY = screen.frame.maxY - height
+        let minY = screen.frame.maxY - height - pillTopOffset
 
         return location.x >= minX && location.x <= minX + width
             && location.y >= minY && location.y <= screen.frame.maxY

@@ -22,7 +22,126 @@
 
 import AppKit
 import Combine
+import Defaults
 import Foundation
+
+/// Filters out OS notification sounds, chat pings, call ringtones, and short
+/// non-music audio effects reported through macOS MediaRemote.
+enum NowPlayingFilter {
+    static let dedicatedMediaBundleIdentifiers: Set<String> = [
+        "com.apple.music",
+        "com.spotify.client",
+        "com.tidal.desktop",
+        "com.amazon.music",
+        "com.github.th-ch.youtube-music",
+        "app.ytmdesktop.ytmdesktop",
+        "com.netease.163music",
+        "com.tencent.qqmusicmac",
+        "com.kugou.kugoumusic",
+        "com.kuwo.kuwomusic",
+        "sh.cider.cider",
+        "org.videolan.vlc",
+        "io.mpv",
+        "com.colliderli.iina",
+        "fm.plex.plexamp",
+        "com.roon.roon",
+        "com.apple.tv",
+        "com.apple.podcasts",
+        "com.apple.ibooks",
+        "com.qobuz.desktop",
+        "com.audirvana.audirvana",
+        "com.soundcloud.desktop"
+    ]
+
+    static let ignoredBundleIdentifiers: Set<String> = [
+        "com.apple.notificationcenterui",
+        "com.apple.usernotificationcenter",
+        "com.apple.usernoted",
+        "com.apple.controlcenter",
+        "com.apple.systemuiserver",
+        "com.apple.screencaptureui",
+        "com.apple.siri",
+        "com.apple.sound",
+        "com.apple.facetime",
+        "com.apple.phone",
+        "com.apple.mobilephone",
+        "com.apple.incallservice",
+        "com.apple.mobilesms",
+        "com.apple.telephonyutilities.callservicesd",
+        "com.apple.avconferenced",
+        "com.apple.screencontinuity",
+        "net.whatsapp.whatsapp",
+        "net.whatsapp.whatsappsmb",
+        "ru.keepcoder.telegram",
+        "org.telegram.desktop",
+        "com.tinyspeck.slackmacgap",
+        "com.hnc.discord",
+        "com.microsoft.teams",
+        "com.microsoft.teams2",
+        "us.zoom.xos",
+        "org.whispersystems.signal-desktop",
+        "com.skype.skype",
+        "com.cisco.webexmeetingsapp",
+        "com.webex.meetingmanager",
+        "jp.naver.line.mac",
+        "com.viber.osx",
+        "com.facebook.archon"
+    ]
+
+    static func shouldIgnore(
+        bundleIdentifier: String,
+        title: String,
+        artist: String,
+        album: String,
+        duration: TimeInterval,
+        filterEnabled: Bool = true
+    ) -> Bool {
+        guard filterEnabled else { return false }
+
+        let bundle = bundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let cleanArtist = artist.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanAlbum = album.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        if !bundle.isEmpty {
+            if ignoredBundleIdentifiers.contains(bundle) {
+                return true
+            }
+            if bundle.contains("notification") || bundle.contains("callservicesd") || bundle.contains("ringtone") {
+                return true
+            }
+        }
+
+        if dedicatedMediaBundleIdentifiers.contains(bundle) {
+            return false
+        }
+
+        if duration.isFinite, duration > 0 {
+            if duration <= 6 {
+                return true
+            }
+            if duration < 15, cleanArtist.isEmpty, cleanAlbum.isEmpty {
+                return true
+            }
+        }
+
+        let notificationTitleHints = [
+            "notification",
+            "new message",
+            "incoming call",
+            "ringtone",
+            "sound effect",
+            "alert tone",
+            "system sound"
+        ]
+        if notificationTitleHints.contains(where: { cleanTitle == $0 || cleanTitle.contains($0) }),
+           cleanArtist.isEmpty {
+            return true
+        }
+
+        return false
+    }
+}
 
 final class NowPlayingController: ObservableObject, MediaControllerProtocol {
     // Stub for now to conform with ControllerProtocol
@@ -50,6 +169,8 @@ final class NowPlayingController: ObservableObject, MediaControllerProtocol {
     }
     private var lastMusicItem:
         (title: String, artist: String, album: String, duration: TimeInterval, artworkData: Data?)?
+    private var lastRawBundleIdentifier: String = ""
+    private var isSuppressingNonMusicSession = false
 
     // MARK: - Media Remote Functions
     private let mediaRemoteBundle: CFBundle
@@ -328,6 +449,38 @@ final class NowPlayingController: ObservableObject, MediaControllerProtocol {
         // actor and then be overwritten by this older, fuller snapshot.
         await MainActor.run { [weak self] in
             guard let self else { return }
+
+            let incomingBundle = payload.parentApplicationBundleIdentifier ?? payload.bundleIdentifier
+            let resolvedRawBundle: String = {
+                if let incomingBundle, !incomingBundle.isEmpty {
+                    return incomingBundle
+                }
+                return diff ? self.lastRawBundleIdentifier : ""
+            }()
+            if !diff || incomingBundle != nil {
+                self.lastRawBundleIdentifier = resolvedRawBundle
+            }
+
+            let candidateTitle = payload.title ?? (diff && !self.isSuppressingNonMusicSession ? self.playbackState.title : "")
+            let candidateArtist = payload.artist ?? (diff && !self.isSuppressingNonMusicSession ? self.playbackState.artist : "")
+            let candidateAlbum = payload.album ?? (diff && !self.isSuppressingNonMusicSession ? self.playbackState.album : "")
+            let candidateDuration = payload.resolvedDuration ?? (diff && !self.isSuppressingNonMusicSession ? self.playbackState.duration : 0)
+
+            let isSuppressed = (diff && incomingBundle == nil && self.isSuppressingNonMusicSession)
+                || NowPlayingFilter.shouldIgnore(
+                    bundleIdentifier: resolvedRawBundle,
+                    title: candidateTitle,
+                    artist: candidateArtist,
+                    album: candidateAlbum,
+                    duration: candidateDuration,
+                    filterEnabled: Defaults[.ignoreNonMusicNowPlaying]
+                )
+
+            if isSuppressed {
+                self.isSuppressingNonMusicSession = true
+                return
+            }
+            self.isSuppressingNonMusicSession = false
 
             var newPlaybackState = PlaybackState(bundleIdentifier: self.playbackState.bundleIdentifier)
 
